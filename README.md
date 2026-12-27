@@ -1,16 +1,16 @@
-# Jp.T Crash Lab 0.7.1
+# Jp.T Crash Lab 0.7.2
 
 **By Jp.T**
 
-[Download 0.7.1](https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.1) · [Source](https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.1/src/CrashLab) · [Report an issue](https://github.com/jptecr2314/JpT-Crash-Lab/issues)
+[Download 0.7.2](https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.2) · [Source](https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.2/src/CrashLab) · [Report an issue](https://github.com/jptecr2314/JpT-Crash-Lab/issues)
 
 An offline damage-testing laboratory inside Nuclear Option. No external launcher,
 separate game copy or PowerShell is required to use the mod.
 Draw routes for up to six aircraft, record several camera angles, edit
 the footage and inspect debris in 3D. Tested on Nuclear Option 0.35.4.
 
-**Upgrading from an earlier GitHub release?** Disable the old copy before
-installing this build. The new NOMM package ID is `jpt.crashlab`. The
+**Upgrading?** Update the existing `jpt.crashlab` package in NOMM. If you
+installed an older standalone copy, disable it first. The
 BepInEx plugin GUID remains `jp.nuclearoption.crashlab` so your existing
 configuration, presets and recordings stay in place.
 
@@ -135,7 +135,7 @@ dependencies. Blueprinter is not required for testing vanilla vehicles.
   NOMM. Do not keep another copy of the DLL active elsewhere.
 
 Close the game before installing or updating. On the main menu, click
-**CRASH LAB** beside the amber Jp.T logo, directly below **WORKSHOP** in the left column. There are three profiles.
+**CRASH LAB** directly below **WORKSHOP** in the left column. The Jp.T logo appears when you open the panel. Choose one of three profiles.
 
 - **Without mods** runs vanilla vehicles and Jp.T Crash Lab only.
 - **Choose mods** lets you search enabled packages by name or ID. Check

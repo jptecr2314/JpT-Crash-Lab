@@ -4,6 +4,7 @@ namespace NuclearCrashLab
 {
  internal static class LabIdentity {
   public const string Name="Jp.T Crash Lab";
+  public const string Version="0.7.2";
   public const string MenuTitle="CRASH LAB";
   public const string CatalogId="jpt.crashlab";
  }

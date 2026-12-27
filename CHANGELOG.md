@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- Centered CRASH LAB below WORKSHOP to match the other main menu buttons.
+- Moved the redesigned white and amber Jp.T mark inside the lab. The opening panel uses the full mark and the toolbars use a compact version.
+- Adjusted the title spacing to keep the full name clear of the version badge on smaller screens.
+
 ## 0.7.1
 
 - Renamed the lab to Jp.T Crash Lab. Look for the amber Jp.T mark below Workshop.

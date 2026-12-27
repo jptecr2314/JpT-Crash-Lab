@@ -109,33 +109,39 @@ namespace NuclearCrashLab {
    Caption(box,label,ink,13,selected,Middle);
    return GUI.Button(r,GUIContent.none,GUIStyle.none);
   }
-  // One transparent, mipmapped signature for the native menu and IMGUI.
-  // Coordinates use a 64 x 28 drawing grid with a common forward slant.
+  // Lab headers only. The J hook and p bowl share a radius. The crossbar
+  // of the T sweeps back over the p. Bake once, including the accent colour.
   Texture2D Signature(){
    if(icons.TryGetValue("jpt",out var mark)&&mark)return mark;
-   const int k=4,w=64*k,h=28*k;
+   const int k=4,w=64*k,h=32*k;
+   Color32 letters=Ink,accent=Mint;
    var pixels=new Color32[w*h];
    for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-    float v=(y+.5f)/k,u=(x+.5f)/k-(24-v)*.19f;
-    // Chamfered J, a lowercase p with a counter, the dot and a winged T.
-    bool j=v>=2&&v<22&&u>=1&&u<18&&
-     ((v<7&&u>=7)||(u>=12&&v<18)||(v>=13&&u<7&&v-u<17)||
-      (v>=17&&u+v<35&&v-u<17));
-    bool p=u>=21&&u<38&&v>=6&&v<27&&
-     (u<26||(v<21&&u-v<29&&u+v<56&&!(u<33&&v>=10.5f&&v<16.5f)));
-    bool dot=u>=40&&u<45&&v>=17&&v<22;
-    bool t=v>=2&&v<22&&((v<7&&u>=39&&u<59)||(u>=46&&u<52));
-    pixels[(h-1-y)*w+x]=new Color32(255,255,255,(byte)(j||p||dot||t?255:0));
+    float v=(y+.5f)/k,u=(x+.5f)/k-(24-v)*.10f;
+    float hook=(u-9)*(u-9)+(v-16)*(v-16);
+    float bowl=(u-27.5f)*(u-27.5f)+(v-16)*(v-16);
+    bool j=v<16?v>=2&&u>=12.5f&&u<17:hook>=12.25f&&hook<64;
+    bool p=(bowl>=12.25f&&bowl<64)||(u>=19.5f&&u<24&&v>=16&&v<30-(u-19.5f)*.5f);
+    bool dot=(u-38.5f)*(u-38.5f)+(v-21.5f)*(v-21.5f)<6.25f;
+    bool wing=v>=2&&v<6.5f&&u>=20+(v-2)*3.6f&&u<60-(v-2)*1.4f;
+    bool stem=u>=44&&u<49&&v>=6&&v<25-(u-44)*.45f;
+    var pixel=u<36?letters:accent;
+    if(wing)pixel=accent;
+    if(!(j||p||dot||wing||stem))pixel.a=0;
+    pixels[(h-1-y)*w+x]=pixel;
    }
    mark=new Texture2D(w,h,TextureFormat.RGBA32,true){name="Jp.T",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
    mark.SetPixels32(pixels);mark.Apply(true,true);skinTiles.Add(mark);icons["jpt"]=mark;
    return mark;
   }
-  void Wordmark(float x,float y){
+  void Wordmark(float x,float y,bool welcome=false){
    if(UnityEngine.Event.current.type!=EventType.Repaint)return;
-   var tint=GUI.color;GUI.color=Mint;
-   GUI.DrawTexture(new Rect(x,y-12,55,24),Signature());GUI.color=tint;
-   Caption(new Rect(x+63,y-18,106,36),LabIdentity.MenuTitle,Ink,17,true);
+   float width=welcome?64:48;
+   float divider=x+width+(welcome?9:6);
+   GUI.DrawTexture(new Rect(x,y-width*13/64,width,width*.5f),Signature());
+   Fill(new Rect(divider,y-width*3/16,1,width*6/16),Divider);
+   // Leave room for the fixed version badge even at fractional UI scales.
+   FitText(new Rect(divider+(welcome?12:9),y-18,welcome?126:101,36),LabIdentity.MenuTitle,Ink,welcome?19:16,true);
   }
   // Constrain long mod labels to their own row. Hovering over an abbreviated
   // label reveals the full value outside the scroll view.

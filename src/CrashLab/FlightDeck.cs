@@ -224,8 +224,8 @@ namespace NuclearCrashLab {
    panelRect=new Rect((UiW-w)*.5f,(UiH-h)*.5f,w,h);
    Fill(new Rect(0,0,UiW,UiH),new Color(.014f,.025f,.052f,.63f));
    float x=panelRect.x,y=panelRect.y;
-   Floating(panelRect);Wordmark(x+22,y+32);
-   Caption(new Rect(x+205,y+14,180,36),"0.7.1    /    OFFLINE",Soft,12,true);
+   Floating(panelRect);Wordmark(x+22,y+32,true);
+   Caption(new Rect(x+240,y+14,180,36),LabIdentity.Version+"    /    OFFLINE",Soft,12,true);
    if(KeyButton(new Rect(x+w-56,y+14,36,36),"","x",false,true)){panelVisible=false;choosingMods=false;}
    Fill(new Rect(x+1,y+63,w-2,1),Divider);
    Caption(new Rect(x+24,y+72,w-48,46),choosingMods?"Choose mods":"Start a test session",Ink,23,true);
@@ -252,7 +252,7 @@ namespace NuclearCrashLab {
    Fill(new Rect(0,0,UiW,64),Paper);Fill(new Rect(0,63,UiW,1),Divider);
    Wordmark(19,31);
    Round(new Rect(190,21,44,21),Slate,4);
-   Caption(new Rect(190,21,44,21),"0.7.1",Muted,11,true,Middle);
+   Caption(new Rect(190,21,44,21),LabIdentity.Version,Muted,11,true,Middle);
    Fill(new Rect(243,17,1,30),Divider);
   }
   void SceneHeader(){

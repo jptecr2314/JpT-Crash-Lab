@@ -13,11 +13,11 @@
     },
     {
       "name": "source",
-      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.1/src/CrashLab"
+      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.2/src/CrashLab"
     },
     {
       "name": "release notes",
-      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.1"
+      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.2"
     },
     {
       "name": "issues",
@@ -34,6 +34,16 @@
   "isClientOrServer": "Client",
   "isAiAssisted": "True",
   "artifacts": [
+    {
+      "fileName": "JpT-Crash-Lab-NOMM.zip",
+      "version": "0.7.2",
+      "category": "preRelease",
+      "type": "plugin",
+      "gameVersion": "0.35.4",
+      "downloadUrl": "https://github.com/jptecr2314/JpT-Crash-Lab/releases/download/v0.7.2/JpT-Crash-Lab-NOMM.zip",
+      "dependencies": [],
+      "hash": "sha256:05b3fe47b0e25697e0dbe214e5427a99dc997f67002ae3f05c1e4cbe74c6b6f4"
+    },
     {
       "fileName": "JpT-Crash-Lab-NOMM.zip",
       "version": "0.7.1",

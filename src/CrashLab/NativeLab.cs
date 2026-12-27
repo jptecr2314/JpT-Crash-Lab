@@ -16,7 +16,7 @@ using Player=NuclearOption.Networking.Player;
 
 namespace NuclearCrashLab
 {
- [BepInPlugin(NativeLab.LabPluginId, LabIdentity.Name, "0.7.1")]
+ [BepInPlugin(NativeLab.LabPluginId, LabIdentity.Name, LabIdentity.Version)]
  public sealed partial class NativeLab:BaseUnityPlugin
  {
   internal static NativeLab Instance;
