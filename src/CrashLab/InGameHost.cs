@@ -12,7 +12,7 @@ using Object=UnityEngine.Object;
 
 namespace NuclearCrashLab {
  public sealed partial class NativeLab {
-  const string LabMissionName="Nuclear Crash Lab";
+  const string LabMissionName=LabIdentity.Name;
   bool legacyBench,labActive,closing,spawningAircraft,panelVisible;
   string outputRoot;
   ConfigEntry<string> outputSetting,encoderSetting;
@@ -26,7 +26,7 @@ namespace NuclearCrashLab {
   readonly Dictionary<Camera,bool> hiddenCameras=new Dictionary<Camera,bool>();
   readonly Dictionary<AudioListener,bool> hiddenListeners=new Dictionary<AudioListener,bool>();
   object savedParser;readonly Dictionary<FieldInfo,object> parserSettings=new Dictionary<FieldInfo,object>();
-  bool IsPrivateProfile=>Application.productName=="NO_CrashLab01"||Application.productName=="NO_ProfileLab"||Application.productName=="NO_PerfLab01";
+  bool IsPrivateProfile=>((Application.productName=="NO_C75V_CF354"||Application.productName=="NO_FS42_CF354")&&Environment.GetEnvironmentVariable("NO_CRASH_SCENE_REVIEW")=="1")||Application.productName=="NO_CrashLab01"||Application.productName=="NO_ProfileLab"||Application.productName=="NO_PerfLab01";
   void InitializeHost(){
    Instance=this;
    InitializeCameraControls();
@@ -49,7 +49,7 @@ namespace NuclearCrashLab {
    savedAudioPause=AudioListener.pause;labMenuOpen=false;
    startupStages.Clear();lastLoadingPhase=null;
    state=new State{Pid=System.Diagnostics.Process.GetCurrentProcess().Id};takeDir=null;
-   labActive=true;Application.runInBackground=true;panelVisible=true;state.Phase="Starting";state.Message="Loading the offline laboratory";SaveState();
+   panelRect.position=new Vector2(16,16);labActive=true;Application.runInBackground=true;panelVisible=true;state.Phase="Starting";state.Message="Loading the offline laboratory";SaveState();
   }
   void OpenIntegratedLab(){
    if(labActive||closing)throw new InvalidOperationException("A laboratory session is already active");
@@ -75,6 +75,14 @@ namespace NuclearCrashLab {
    if(!labActive&&GameManager.gameState!=GameState.Menu){panelVisible=false;return;}
    if(panelKey.Value!=KeyCode.None&&panelKey.Value!=KeyCode.F8&&Input.GetKeyDown(panelKey.Value))panelVisible=!panelVisible;
    if(labActive&&ready&&GameManager.gameState!=GameState.SinglePlayer)ShutdownLab();
+   // Hidden native menus can still receive keyboard Submit in Unity.
+   if(labActive&&ready&&!labMenuOpen){
+    var events=UnityEngine.EventSystems.EventSystem.current;
+    if(events&&events.currentSelectedGameObject){
+     var canvas=events.currentSelectedGameObject.GetComponentInParent<Canvas>();
+     if(canvas&&(!canvas.enabled||!canvas.rootCanvas.enabled))events.SetSelectedGameObject(null);
+    }
+   }
    if(panelVisible&&!cameraLooking&&!labMenuOpen){Cursor.visible=true;Cursor.lockState=CursorLockMode.None;}
   }
   void CreateLabCamera(){
@@ -100,7 +108,7 @@ namespace NuclearCrashLab {
    if(!labActive||closing)return;closing=true;
    try{
     if(state.Phase=="Running")Observe(()=>FinishTrial("closed","Laboratory closed. Results saved."));
-    FinishPerformance();WritePerformance();StopRecording();state.Phase="Closing";ResetTimeline();ResetCameraRig();RemoveCameraTestInput();ResetCameraWeapons();DetachNativeCamera();ResetMissileTrial();
+    FinishPerformance();WritePerformance();StopRecording();CloseStudio();ClearTerrain();ResetFlights();mapOpen=false;previewTime=-1;state.Phase="Closing";ResetTimeline();ResetCameraRig();RemoveCameraTestInput();ResetCameraWeapons();DetachNativeCamera();ResetMissileTrial();
     telemetry?.Dispose();telemetry=null;contacts?.Dispose();contacts=null;eventLog?.Dispose();eventLog=null;
     if(target)Object.Destroy(target.gameObject);foreach(var part in owned)if(part)Object.Destroy(part.gameObject);owned.Clear();target=null;
     foreach(var item in hiddenBehaviours)if(item.Key)item.Key.enabled=item.Value;hiddenBehaviours.Clear();
@@ -109,7 +117,7 @@ namespace NuclearCrashLab {
     foreach(var item in hiddenListeners)if(item.Key)item.Key.enabled=item.Value;hiddenListeners.Clear();
     captureSession?.Dispose();captureSession=null;if(camera)Object.Destroy(camera.gameObject);camera=null;
     if(arena)Object.Destroy(arena);foreach(var item in stageObjects)if(item)Object.Destroy(item);stageObjects.Clear();arena=null;
-    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin","menu-pause","menu-resume","ejection-timeline"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
+    foreach(var id in new[]{"scene","controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin","menu-pause","menu-resume","ejection-timeline"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
     if(savedParser!=null)foreach(var pair in parserSettings)pair.Key.SetValue(savedParser,pair.Value);savedParser=null;parserSettings.Clear();
    }finally{Time.timeScale=savedScale;AudioListener.pause=savedAudioPause;labMenuOpen=false;Application.targetFrameRate=savedLimit;Application.runInBackground=savedBackground;Cursor.visible=savedCursor;Cursor.lockState=savedCursorLock;ready=false;busy=false;batchActive=false;batchCancel=false;labActive=false;closing=false;}
   }
@@ -137,7 +145,7 @@ namespace NuclearCrashLab {
     lab.SaveState();
    }
   }
-  void OnDestroy(){ShutdownLab();if(menuButton)Object.Destroy(menuButton.gameObject);if(ReferenceEquals(Instance,this))Instance=null;}
+  void OnDestroy(){ShutdownLab();ReleaseDeckSkin();if(menuButton)Object.Destroy(menuButton.gameObject);if(ReferenceEquals(Instance,this))Instance=null;}
   IEnumerator SavePanelFrame(){
    // UI-only evidence from the final, post-processed native backbuffer. Aircraft
    // material/texture approval uses the separate floating-point capture path.
@@ -172,8 +180,8 @@ namespace NuclearCrashLab {
     // cockpit's screen renderer has already gone away. A stale visual callback
     // must not interrupt UnitPart's remaining physical detachment subscribers.
     var handler=(Action<UnitPart>)Delegate.CreateDelegate(typeof(Action<UnitPart>),__instance,(MethodInfo)TargetMethod());
-    var attached=Get(__instance,"attachedPart")as UnitPart;if(attached)attached.onParentDetached-=handler;
-    if(aircraft&&aircraft.cockpit)aircraft.cockpit.onParentDetached-=handler;
+    var attached=Get(__instance,"attachedPart")as UnitPart;if(attached)attached.OnDetach-=handler;
+    if(aircraft&&aircraft.cockpit)aircraft.cockpit.OnDetach-=handler;
     var screen=Get(__instance,"targetScreenRenderer")as Renderer;if(screen&&GameAssets.i)screen.material=GameAssets.i.BSOD;
     var component=__instance as Component;if(component)Object.Destroy(component);
     return false;

@@ -1,32 +1,147 @@
-# Nuclear Crash Lab 0.6.1
+# Jp.T Crash Lab 0.7.1
 
-[Published releases](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases) | [Repository and source](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab)
+**By Jp.T**
+
+[Download 0.7.1](https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.1) · [Source](https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.1/src/CrashLab) · [Report an issue](https://github.com/jptecr2314/JpT-Crash-Lab/issues)
 
 An offline damage-testing laboratory inside Nuclear Option. No external launcher,
 separate game copy or PowerShell is required to use the mod.
+Draw routes for up to six aircraft, record several camera angles, edit
+the footage and inspect debris in 3D. Tested on Nuclear Option 0.35.4.
+
+**Upgrading from an earlier GitHub release?** Disable the old copy before
+installing this build. The new NOMM package ID is `jpt.crashlab`. The
+BepInEx plugin GUID remains `jp.nuclearoption.crashlab` so your existing
+configuration, presets and recordings stay in place.
+
+## Draw a scene
+
+From the offline lab choose **Open scene editor**. Use **M** to switch
+between the aerial map and the 3D view. Drag a numbered start or a waypoint,
+drag empty space to pan, and use the wheel to zoom. **Add point** appends
+waypoints. **Undo** reverses the last route edit. Heights are metres above sea
+level. **Roads** and **Aerial** switch the background. The aerial view is cached
+while running. The 5 s ticks restart at each leg. The colour on each P1–P6
+button matches its route. When starts are close together, numbered markers
+replace overlapping labels. Zoom in for more room or select the aircraft in
+the sidebar. Arrows show the direction of flight. The corner
+brackets below the zoom buttons fit every route. **Focus** centres the
+predicted encounter. Select **3D view** to check the approach in the world.
+
+* Click the aircraft card marked **Change** for a searchable gallery with native icons and crew counts. Set speed in m/s, bank, fuel, engine power, gear, paint and
+  station loads. Add up to six aircraft. Use fixed-wing aircraft for automatic
+  routes. **Copy** duplicates the plane 160 m to the east. **+ Add**
+  sets up a crossing course with the selected aircraft.
+* In **Route**, choose another aircraft under **Intercept target**, including
+  P2 as the target for P1. Enable **Lead moving target during flight** to
+  keep correcting the approach. Pick the arrival time, then choose a wing
+  or the centre and adjust right, above and forward offsets in metres. Wing
+  presets use 32% of the aircraft's listed width from its origin. Press
+  **Rebuild approach** after editing. This replaces the selected plane's
+  route. Lead guidance updates through the autopilot until contact, coasting
+  or the end of the path. It assumes constant target velocity each step and
+  keeps the drawn route if there is no intercept solution. Use automatic flight.
+  A region is an aim point. A protruding engine can touch first. Check FirstPart
+  and FirstRight in scene-result.json for the observed contact in local space.
+* **End at surface** sets the final height using a vertical probe at the last
+  point. In 3D, **Start**, **Impact** and **Preview** show the planned route.
+  Hold the right mouse button to look, use WASD to move, E to rise, Q to
+  descend and Shift to move faster. **+ Plane from here** adds a plane at
+  the camera, flying towards the crosshair. **Move P… here** replaces its
+  route. **Aim at crosshair** changes only the destination. Leave enough
+  separation between the two starting positions.
+* The red cross estimates a surface hit or the two reference points passing within 15 m at
+  the same time. It assumes constant speed and straight legs. The autopilot
+  steers the real aircraft during the run. Wind, terrain, control limits, banking,
+  commands and the actual aircraft shapes can change the outcome.
+* **Fly this plane** hands one plane to the game's flight inputs. Hide the panel
+  to fly. Full cockpit HUD and avionics are outside this diagnostic view.
+  **Timed commands** are relative to release. The pilot controls can supersede
+  timed changes. **Coast** and **Resume route** apply to automatic routes.
+* **Prepare** pauses before release. **Run scene** rebuilds and starts the
+  scene. **Results and saved scenes** uses the same named presets as the
+  single-vehicle lab. **Lab tools** opens the original tabs, including weapons,
+  video settings and timeline. The piloted plane, or P1 by default, is the
+  primary vehicle for the detailed damage log and missile tools.
+* The live bar switches aircraft and camera. **Seats** cycles through the
+  available crew positions. Use the rate controls, pause, resume or finish
+  without opening the full editor. **Editor** expands the panel.
+* **Cameras** can start MP4 recording at release. Configure the FFmpeg
+  executable under **Lab tools → Files**. Each extra camera generates a separate
+  MP4 at the same frame rate, up to four extra views. **Crew** uses a numbered seat relative to the pilot eye, with an external fallback after cockpit loss. **Ground**, **Overhead** and **Far** add wide shots. Start with one low-resolution
+  view on slower hardware. Encoding and readback affect frame times.
+* In 3D select **Pin camera** to save the current position and heading.
+  Under **Cameras**, choose its aircraft and optionally enable **Track
+  aircraft from this position**. Preview or replace it before recording.
+* The optional Kelly's Replay Mod bridge requires a running, compatible KRM
+  manager. KRM 1.0.0 and 1.1.0 RC1 failed during their own startup in the
+  0.35.4 test profile. Leave it off on these versions. KRM is not bundled.
+* Each take includes the planned scene, a per-plane track in **scene-track.csv**,
+  and the estimate and measured outcomes in **scene-result.json**. Contacts
+  are callbacks per part, so two planes can report the same impact.
+
+## Review and edit a take
+
+After a run, open **Replay** in the scene editor. Use the arrows to
+browse takes. **Compare** overlays speed and G from two runs by simulation
+time. The A and B labels give the recording times. A vertical line in each
+trace's colour marks its first contact, measured from release.
+The primary cockpit trace comes from
+**scene-load.csv** at physics rate. Older recordings use sampled telemetry.
+Comparison works without video.
+
+For video, set the path to a local FFmpeg build with xstack and libx264 support
+and enable **Record MP4 on release**. No other replay plugin is needed.
+**All views** shows the selected camera above synchronized thumbnails.
+Select a thumbnail or a camera in the sidebar to cut at the current frame.
+Each segment on the timeline matches its camera colour. Drag across the
+timeline and release to seek. The red mark shows first contact. Use **Go to
+impact** to jump there, or step by one frame or two seconds.
+Speed choices apply from the current frame to the next cut. Use the play
+button to preview the edit. **Remove cut** deletes the current segment boundary. **Clear edits**
+resets the edit to the main camera. The original videos are kept.
+Up to 32 segments are saved automatically beside the main MP4 as .cuts.json.
+
+**Export MP4** creates a new H.264 MP4. **Effects audio for film export**
+captures the general and heavy effects buses to a stereo .fx.wav file. Select
+**Export effects audio** to encode them as AAC, with the same cuts and
+speed changes. A silent or unavailable track leaves video-only export
+available. The source videos and preview are silent. Voice chat, microphone
+and menu music are outside the capture. Wait for the saved filename before
+exiting. The editor uses 640×360 previews per angle and opens the last
+recording session in each take.
+
+**3D replay** records part positions and rotations independently of video.
+Choose **Explore in 3D** to move around a paused impact, rewind or play the
+motion at reduced speed. Use **Center** to find the selected plane. This view
+requires the aircraft models from the original profile. It reconstructs
+sampled rigid parts without replaying physics. Fire, smoke, exact paint,
+moving subassemblies and avionics may differ or be absent. Motion capture
+stops at 128 MiB per take. The film editor exports the recorded video angles.
 
 ## Install and open
 
-Requires Nuclear Option 0.34.6 and BepInEx 5. Aircraft mods keep their own
-dependencies; Blueprinter is not required for testing vanilla vehicles.
+Built for Nuclear Option 0.35.4 and BepInEx 5. Aircraft mods keep their own
+dependencies. Blueprinter is not required for testing vanilla vehicles.
 
-- Catalogue installation: when the entry is published, install **Nuclear Crash
+- Catalogue installation: when the entry is published, install **Jp.T Crash
   Lab** in NOMM. The release ZIP is a plugin-folder archive, not a game-root
   archive or a modpack.
 - Local installation through NOMM: extract the ZIP, then use **Add From Files**
   and select `NativeCrashLab.dll`. NOMM can enable/disable this local DLL. Do not
   select the ZIP itself: that command copies files and does not extract it.
 - To retain the supplied NOMM metadata for a manual/local installation, place
-  all ZIP contents in `BepInEx/plugins/jp.nuclearoption.crashlab/`, then refresh
+  all ZIP contents in `BepInEx/plugins/jpt.crashlab/`, then refresh
   NOMM. Do not keep another copy of the DLL active elsewhere.
 
 Close the game before installing or updating. On the main menu, click
-**CRASH LAB**, directly below **WORKSHOP** in the left column. Choose:
+**CRASH LAB** beside the amber Jp.T logo, directly below **WORKSHOP** in the left column. There are three profiles.
 
-- **Start without mods**: vanilla vehicles and Crash Lab only.
-- **Choose specific mods**: select one or more enabled packages, then start.
+- **Without mods** runs vanilla vehicles and Jp.T Crash Lab only.
+- **Choose mods** lets you search enabled packages by name or ID. Check
+  the selected count before starting the session.
   Required package and plugin dependencies are included automatically.
-- **Start with all enabled mods**: use every mod already loaded in this game.
+- **All enabled mods** uses every mod already loaded in this game.
 
 The first two options prepare a private BepInEx profile and restart the game
 into the laboratory. Ending that session restarts the normal game with its
@@ -45,32 +160,36 @@ start from an existing mission or multiplayer.
 The laboratory creates its own named offline mission. It does not copy the game
 or overwrite ordinary missions.
 
-Choose a vehicle and scenario, then **Prepare / pause** and **Release**, or
-**Run / repeat**. Loadout/livery changes apply to the next prepared vehicle.
-Pause/Resume control an active trial. **End laboratory and return to menu**
+In **Setup**, find a vehicle by name or code and adjust its starting conditions.
+Correct any highlighted numbers before starting. Use **Prepare** and **Release**
+to inspect the start, or **Run trial** to begin immediately. Loadout and paint
+changes apply to the next prepared vehicle. **Pause** and **Resume** control
+an active trial. **Leave lab and return to menu**
 restores the normal interface and session settings. An isolated mod profile also
 restarts the normal game; the all-mods session returns to the menu directly.
 
-Enable **Free run · finish manually** in **Scenario** to run without the trial
+Enable **Free run · finish manually** in **Setup** to run without the trial
 timer. **Finish & save** stops the simulation at its current pose and saves the
 trial, even while paused. Timed scenarios can also be ended early. Batch runs
 require a duration. Preparing another trial or leaving the lab saves an active
 trial before the scene is cleared.
 
 The **Timeline** tab shows the first contact, first damage and detachment,
-observed native ejections, and removal of tracked pieces. The same entries are
+observed native ejections, and removal of tracked pieces. Each row shows
+the event time, type and affected part. Use **Older** and **Newer** for
+trials with more than 24 entries. The same entries are
 saved in `timeline.json` with the trial. A removal entry means a tracked physical
 object ceased to exist. The lab does not infer a cleanup cause or treat a piece
 leaving the camera view as removal. Free runs keep a rolling frame sample of up
 to 60,000 frames and report any older samples dropped from the performance report.
 
-In **Scenario**, enable **Fly toward a waypoint** and click the arena map or
+In **Setup**, enable **Fly toward a waypoint** and click the arena map or
 enter X/Z offsets and altitude. The native fixed-wing autopilot steers the test
 aircraft on the next run. For a powered turn, set an initial speed, turn the
 engines on and set throttle. The panel shows distance, signed normal G load and
 the peak absolute load. The same values are saved in `telemetry.csv`.
 
-In **Files**, enter a name and choose **Save named preset** or **Load named preset**.
+In **Files**, enter a name and choose **Save preset** or **Load preset**.
 The panel shows the presets folder and the path of the file saved or loaded.
 Presets go to `Presets/<name>.json` inside the results folder. Load **Default**
 to read an existing `preset.json` when there is no named Default file yet.
@@ -166,9 +285,4 @@ Developed with substantial AI assistance. Game, BepInEx, Harmony and optional
 aircraft/encoder dependencies retain their respective ownership and terms.
 Source is supplied for review; no new project-wide open-source license is implied.
 
-Tested on Windows with representative native aircraft and a selected aircraft
-mod. This does not certify every aircraft, operating system or weak-PC workload.
-
-## Validation of 0.6.1
-
-10 native checks passed on this DLL. Native offline free run, manual finish while paused, timed control, native crash and ejection milestones, saves before replacement or exit. Private command handlers. No long-duration, debris-cleanup or video-recording stress test. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.
+Scene editor tested on Windows with representative native aircraft. This does not certify every aircraft, operating system or weak-PC workload.

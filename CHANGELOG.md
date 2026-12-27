@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1
+
+- Renamed the lab to Jp.T Crash Lab. Look for the amber Jp.T mark below Workshop.
+- Draw routes for up to six aircraft, preview intercepts, place cameras and time commands.
+- Compare speed and G loads, inspect events by part and explore recorded motion in 3D.
+- Record up to five angles with FFmpeg, edit cuts and playback speed and export effects audio when available.
+- Improved small-view capture buffering and the layout of the lab at 720p and 1080p.
+- Added NOMM package ID `jpt.crashlab`. Disable older standalone copies before installing.
+
+
 ## 0.6.1
 
 - Enable Free run in Scenario to run without the trial timer. Finish & save freezes the scene and saves results, even if the trial is already paused.

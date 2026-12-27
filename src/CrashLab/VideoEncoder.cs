@@ -10,13 +10,21 @@ namespace NuclearCrashLab {
  // dropping frames or changing the aircraft physics to hide a stall.
  internal sealed class VideoEncoder:IDisposable {
   readonly Process process;readonly Thread worker;
-  readonly BlockingCollection<byte[]> frames=new BlockingCollection<byte[]>(3);
+  readonly BlockingCollection<byte[]> frames;
   readonly ConcurrentQueue<byte[]> free=new ConcurrentQueue<byte[]>();
   readonly int byteCount;volatile string error;int written;bool completed;
   public string Error=>error;public int WrittenFrames=>Volatile.Read(ref written);
-  public VideoEncoder(string executable,string file,int width,int height,int fps){
-   byteCount=width*height*3;for(int i=0;i<5;i++)free.Enqueue(new byte[byteCount]);
-   var start=new ProcessStartInfo(executable,"-y -hide_banner -loglevel error -f rawvideo -pixel_format rgb24 -video_size "+width+"x"+height+" -framerate "+fps+" -i pipe:0 -an -vf vflip -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p \""+file+"\""){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardInput=true,RedirectStandardError=true};
+  public VideoEncoder(string executable,string file,int width,int height,int fps,bool inputBottomUp=true){
+   byteCount=checked(width*height*3);
+   // Small parallel views can reach frame five before the last FFmpeg
+   // process has opened its pipe. Allow more small frames within the
+   // original 720p budget. Keep the existing pool for 720p and above.
+   const int bytesAt720p=5*1280*720*3;
+   int buffers=Math.Max(5,Math.Min(10,bytesAt720p/byteCount));
+   frames=new BlockingCollection<byte[]>(buffers-2); // one writing, one filling
+   for(int i=0;i<buffers;i++)free.Enqueue(new byte[byteCount]);
+   var orientation=inputBottomUp?" -vf vflip":"";
+   var start=new ProcessStartInfo(executable,"-y -hide_banner -loglevel error -f rawvideo -pixel_format rgb24 -video_size "+width+"x"+height+" -framerate "+fps+" -i pipe:0 -an"+orientation+" -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p \""+file+"\""){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardInput=true,RedirectStandardError=true};
    process=Process.Start(start);process.ErrorDataReceived+=(s,e)=>{if(!string.IsNullOrWhiteSpace(e.Data))error=e.Data;};process.BeginErrorReadLine();
    worker=new Thread(WriteLoop){IsBackground=true,Name="Crash Lab video writer"};worker.Start();
   }

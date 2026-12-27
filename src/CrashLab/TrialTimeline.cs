@@ -29,10 +29,10 @@ namespace NuclearCrashLab
   [HarmonyPatch(typeof(Aircraft),"SpawnEjectingPilot")]
   class LabEjectionWitness
   {
-   static void Postfix(Aircraft __instance,int __0){
+   static void Postfix(Aircraft __instance,PilotIndex __0){
     var lab=Instance;
     if(!lab||!ReferenceEquals(lab.target,__instance)||lab.state.Phase!="Running")return;
-    lab.Observe(()=>lab.AddTimeline("ejection","Seat "+(__0+1),"Native Aircraft.SpawnEjectingPilot completed"));
+    lab.Observe(()=>lab.AddTimeline("ejection","Seat "+(__0.Index+1),"Native Aircraft.SpawnEjectingPilot completed"));
    }
   }
 
@@ -74,24 +74,41 @@ namespace NuclearCrashLab
    });
   }
 
-  void DrawTrialTimeline()
-  {
-   if(timeline.Count==0){GUILayout.Label("Release a trial to start the timeline.");return;}
+  void DrawTrialTimeline(){
+   if(timeline.Count==0){
+    GUILayout.Space(28);
+    var blank=GUILayoutUtility.GetRect(1,148,GUILayout.ExpandWidth(true));
+    Round(blank,Surface,8);
+    Icon("replay",blank.center.x,blank.y+39,Mint,32);
+    Caption(new Rect(blank.x,blank.y+61,blank.width,34),"No events yet",Ink,17,true,Middle);
+    Caption(new Rect(blank.x,blank.y+96,blank.width,24),"Run a trial to see damage and contact times.",Soft,13,false,Middle);
+    return;
+   }
    const int pageSize=24;
    int lastPage=(timeline.Count-1)/pageSize;
    timelinePage=Mathf.Clamp(timelinePage,0,lastPage);
    int currentPage=lastPage-timelinePage;
-   GUILayout.BeginHorizontal();
-   if(GUILayout.Button("Older")&&timelinePage<lastPage)timelinePage++;
-   GUILayout.Label("Events "+(currentPage*pageSize+1)+"–"+Math.Min(timeline.Count,(currentPage+1)*pageSize)+" of "+timeline.Count);
-   if(GUILayout.Button("Newer")&&timelinePage>0)timelinePage--;
-   GUILayout.EndHorizontal();
    int start=currentPage*pageSize;
-   for(int index=start;index<Math.Min(start+pageSize,timeline.Count);index++){
-    var entry=timeline[index];
-    GUILayout.Label(FormattableString.Invariant($"{entry.Time:F2} s  {entry.Type.Replace('-', ' ')}  {entry.Subject}"));
+   var bar=GUILayoutUtility.GetRect(1,44,GUILayout.ExpandWidth(true));
+   GUI.enabled=timelinePage<lastPage;
+   if(KeyButton(new Rect(bar.x,bar.y+4,84,32),"Older","left"))timelinePage++;
+   GUI.enabled=timelinePage>0;
+   if(KeyButton(new Rect(bar.xMax-84,bar.y+4,84,32),"Newer","right"))timelinePage--;
+   GUI.enabled=true;
+   Caption(new Rect(bar.x+85,bar.y,bar.width-170,40),$"{start+1}–{Math.Min(start+pageSize,timeline.Count)} of {timeline.Count}",Ink,13,true,Middle);
+   for(int i=start;i<Math.Min(start+pageSize,timeline.Count);i++){
+    var entry=timeline[i];
+    var r=GUILayoutUtility.GetRect(1,48,GUILayout.ExpandWidth(true));
+    if((i&1)==0||Hot(r))Round(r,Surface,4);
+    var kind=(entry.Type??"").Replace('-',' ');
+    var tone=kind.Contains("detach")||kind.Contains("destroy")?Coral:kind.Contains("contact")?Mint:routeColors[1];
+    Caption(new Rect(r.x+4,r.y,68,r.height),entry.Time.ToString("0.00")+" s",Soft,12,true,Right);
+    Fill(new Rect(r.x+86,r.y,1,r.height),Divider);
+    Dot(new Vector2(r.x+86,r.center.y),4,tone);
+    FitText(new Rect(r.x+100,r.y+2,r.width-106,22),kind,tone,13,true);
+    FitText(new Rect(r.x+100,r.y+22,r.width-106,23),entry.Subject,Ink,13);
    }
-   if(state.Phase=="Complete")GUILayout.Label("Saved with this trial as timeline.json");
+   if(state.Phase=="Complete")Hint("Saved in timeline.json with this trial.");
   }
  }
 }

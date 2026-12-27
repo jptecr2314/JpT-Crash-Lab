@@ -38,7 +38,7 @@ namespace NuclearCrashLab {
    }
    cockpitVisibility.Clear();
    if(cockpitAircraft){
-    foreach(var engine in cockpitAircraft.engines)engine?.SetInteriorSounds(false);
+    foreach(var engine in cockpitAircraft.engines)engine?.SetCockpitSounds(false);
    }
    cockpitAircraft=null;
    if(savedCamera){
@@ -67,7 +67,7 @@ namespace NuclearCrashLab {
    foreach(var pilot in aircraft.pilots??Array.Empty<Pilot>())
     if(pilot)foreach(var renderer in pilot.GetComponentsInChildren<Renderer>(true))
      if(!cockpitVisibility.ContainsKey(renderer))SetCockpitVisibility(renderer,false);
-   foreach(var engine in aircraft.engines)engine?.SetInteriorSounds(true);
+   foreach(var engine in aircraft.engines)engine?.SetCockpitSounds(true);
   }
   void SetCockpitVisibility(Renderer renderer,bool visible){
    cockpitVisibility[renderer]=renderer.enabled;
@@ -84,25 +84,7 @@ namespace NuclearCrashLab {
    Vector2 delta=mouse!=null?mouse.delta.ReadValue():new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y"))*10;
    lookYaw+=delta.x*scenario.CameraSensitivity;lookPitch=Mathf.Clamp(lookPitch-delta.y*scenario.CameraSensitivity,-85,85);
   }
-  void UpdateLabCamera(){
-   if(lastCameraMode!=scenario.CameraMode){
-    LeaveCockpit();cameraLooking=false;manualCameraReady=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;lookYaw=lookPitch=0;
-    if(scenario.CameraMode=="Free")SeedFreeCamera();
-    if(scenario.CameraMode=="Cockpit"){
-     var aircraft=target as Aircraft;
-     if(!aircraft||!aircraft.cockpitViewPoint||!aircraft.cockpit||aircraft.cockpit.IsDetached()){SetLabCameraMode("Free");uiMessage="No intact cockpit viewpoint is available for this vehicle.";SeedFreeCamera();}
-     else EnterCockpit(aircraft);
-    }
-    lastCameraMode=scenario.CameraMode;
-   }
-   bool typing=(panelVisible&&textEntryFocused&&!cameraLooking)||(!Application.isFocused&&testKeyboard==null);
-   if(!typing&&!PointerOverPanel()){
-    if(CameraButton(cockpitKey.Value)){ToggleCockpit();return;}
-    if(CameraButton(cameraMissileKey.Value))UIAction(()=>FireTrialMissile(true));
-    if(CameraButton(cameraShellKey.Value))UIAction(FireCameraShell);
-   }
-   Vector3 center=arena.transform.position,focus=target?target.transform.position:center+Vector3.up*15;
-   if(scenario.CameraMode=="Free"){
+  void MoveFreeCamera(bool typing){
     if(!freeGlobalReady)SeedFreeCamera();CameraLookInput();
     var rotation=Quaternion.Euler(lookPitch,lookYaw,0);Vector3 move=Vector3.zero;var keyboard=LabKeyboard;
     if(!typing&&(!PointerOverPanel()||cameraLooking)&&keyboard!=null){
@@ -111,9 +93,31 @@ namespace NuclearCrashLab {
      freeGlobal+=move*scenario.CameraSpeed*(keyboard.leftShiftKey.isPressed?4:1)*Time.unscaledDeltaTime;
     }
     camera.transform.SetPositionAndRotation(freeGlobal.ToLocalPosition(),rotation);
+  }
+  void UpdateLabCamera(){
+   if(lastCameraMode!=scenario.CameraMode){
+    LeaveCockpit();cameraLooking=false;manualCameraReady=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;lookYaw=lookPitch=0;
+    if(scenario.CameraMode=="Free")SeedFreeCamera();
+    if(scenario.CameraMode=="Cockpit"){
+     var aircraft=LiveJet;
+     if(!aircraft||!aircraft.cockpitViewPoint||!aircraft.cockpit||aircraft.cockpit.IsDetached()){SetLabCameraMode("Free");uiMessage="No intact cockpit viewpoint is available for this vehicle.";SeedFreeCamera();}
+     else EnterCockpit(aircraft);
+    }
+    lastCameraMode=scenario.CameraMode;
+   }
+   bool typing=(Editing&&mapOpen)||(panelVisible&&textEntryFocused&&!cameraLooking)||(!Application.isFocused&&testKeyboard==null);
+   if(!typing&&!PointerOverPanel()){
+    if(CameraButton(cockpitKey.Value)){ToggleCockpit();return;}
+    if(CameraButton(cameraMissileKey.Value))UIAction(()=>FireTrialMissile(true));
+    if(CameraButton(cameraShellKey.Value))UIAction(FireCameraShell);
+   }
+   Vector3 center=arena.transform.position,focus=LiveJet?LiveJet.transform.position:target?target.transform.position:center+Vector3.up*15;
+   if(scenario.CameraMode=="Free"){
+    MoveFreeCamera(typing);
    }else if(scenario.CameraMode=="Cockpit"){
     if(!cockpitAircraft||!cockpitAircraft.cockpitViewPoint||!cockpitAircraft.cockpit||cockpitAircraft.cockpit.IsDetached()){LeaveCockpit();SetLabCameraMode("Free");return;}
-    CameraLookInput();var point=cockpitAircraft.cockpitViewPoint;camera.transform.SetPositionAndRotation(point.position,point.rotation*Quaternion.Euler(lookPitch,lookYaw,0));
+    CameraLookInput();if(!SeatPose(cockpitAircraft,liveSeat,out var eye,out var facing)){LeaveCockpit();SetLabCameraMode("Follow");return;}
+    camera.transform.SetPositionAndRotation(eye,facing*Quaternion.Euler(lookPitch,lookYaw,0));
    }else if(manualFollowOrbit.Value&&(scenario.CameraMode=="Follow"||scenario.CameraMode=="Orbit")){
     UpdateManualFollowOrbit(focus,typing);
    }else{
@@ -155,7 +159,7 @@ namespace NuclearCrashLab {
    InputSystem.EnableDevice(testKeyboard);InputSystem.EnableDevice(testMouse);
    var keys=(command.ModIds??new string[0]).Select(k=>(Key)Enum.Parse(typeof(Key),k,true)).ToArray();
    InputSystem.QueueStateEvent(testKeyboard,new KeyboardState(keys));
-   InputSystem.QueueStateEvent(testMouse,new MouseState{position=command.Index>=2?panelRect.center:new Vector2(Screen.width*.75f,Screen.height*.5f),delta=new Vector2(command.X,command.Y),scroll=new Vector2(0,command.Z),buttons=(ushort)(command.Index==1||command.Index==3?2:0)});
+   InputSystem.QueueStateEvent(testMouse,new MouseState{position=command.Index>=2?panelRect.center*UiScale:new Vector2(Screen.width*.75f,Screen.height*.5f),delta=new Vector2(command.X,command.Y),scroll=new Vector2(0,command.Z),buttons=(ushort)(command.Index==1||command.Index==3?2:0)});
   }
   void RemoveCameraTestInput(){if(testKeyboard!=null)InputSystem.RemoveDevice(testKeyboard);if(testMouse!=null)InputSystem.RemoveDevice(testMouse);testKeyboard=null;testMouse=null;}
   [HarmonyPatch]class LabCameraOrigin {

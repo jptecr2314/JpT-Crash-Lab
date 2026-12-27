@@ -1,6 +1,54 @@
 using System;
+using System.Collections.Generic;
 namespace NuclearCrashLab
 {
+ internal static class LabIdentity {
+  public const string Name="Jp.T Crash Lab";
+  public const string MenuTitle="CRASH LAB";
+  public const string CatalogId="jpt.crashlab";
+ }
+ [Serializable] public class RoutePoint {
+  public float X,Y,Z;
+  public RoutePoint(){}
+  public RoutePoint(float x,float y,float z){X=x;Y=y;Z=z;}
+  public RoutePoint Copy()=>new RoutePoint(X,Y,Z);
+ }
+ [Serializable] public class FlightCue {
+  public float At=2,Value=.5f;
+  public string Action="Gear down";
+  public FlightCue Copy()=>(FlightCue)MemberwiseClone();
+ }
+ [Serializable] public class ScenePlane {
+  public string Key="SmallFighter1";
+  public float Speed=150,Bank,Fuel=.6f,Throttle=.7f;
+  public bool Gear,Engines=true;
+  public int Paint=-1;
+  public bool LeadP1; // Legacy name for moving intercept, TargetPlane defaults to P1.
+  public int TargetPlane;
+  public float Right,Up,Ahead;
+  public string[] Loadout;
+  public List<RoutePoint> Path=new List<RoutePoint>();
+  public List<FlightCue> Commands=new List<FlightCue>();
+  public ScenePlane Copy(){
+   var p=(ScenePlane)MemberwiseClone();p.Path=Path.ConvertAll(v=>v.Copy());p.Commands=Commands.ConvertAll(v=>v.Copy());
+   if(Loadout!=null)p.Loadout=(string[])Loadout.Clone();return p;
+  }
+ }
+ [Serializable] public class SceneShot {
+  public int Plane,Seat;
+  public float East,North,ASL,Yaw,Pitch;
+  public bool Track;
+  public string View="Chase";
+  public SceneShot Copy()=>(SceneShot)MemberwiseClone();
+ }
+ [Serializable] public class ScenePlan {
+  public List<ScenePlane> Planes=new List<ScenePlane>();
+  public List<SceneShot> Cameras=new List<SceneShot>();
+  public int Pilot=-1;
+  public bool Kelly;
+  public bool SpatialReplay=true,EffectsAudio=true;
+  public ScenePlan Copy(){var p=(ScenePlan)MemberwiseClone();p.Planes=Planes.ConvertAll(v=>v.Copy());p.Cameras=Cameras.ConvertAll(v=>v.Copy());return p;}
+ }
  [Serializable] public class Scenario
  {
   public string VehicleKey="FastBomber1", Environment="Flat", CameraMode="Auto",DiagnosticMode="None";
@@ -22,7 +70,8 @@ namespace NuclearCrashLab
   public float MissileDelay=1,MissileDistance=800,MissileBearing=180,MissileElevation=0,MissileSpeedKmh=600;
   public int RecordWidth=2560,RecordHeight=1440,RecordFps=30;public float Duration=12;
   public bool ManualFinish;
-  public Scenario Copy(){var copy=(Scenario)MemberwiseClone();if(Weapons!=null)copy.Weapons=(string[])Weapons.Clone();return copy;}
+  public ScenePlan Scene;
+  public Scenario Copy(){var copy=(Scenario)MemberwiseClone();if(Scene!=null)copy.Scene=Scene.Copy();if(Weapons!=null)copy.Weapons=(string[])Weapons.Clone();return copy;}
  }
  public class Command {public string Id,Action;public int Index;public Scenario Scenario;public Scenario[] Trials;public string ContentMode;public string[] ModIds;public float X,Y,Z;}
  public class EquipmentOption {public string Key,Name;public override string ToString()=>Name;}
@@ -44,7 +93,7 @@ namespace NuclearCrashLab
   public float FirstFailureTime=-1,FirstContactTime=-1,ImpactEta=-1,PredictedX,PredictedY,PredictedZ,CameraDistance;
   public bool SlowMotion,WaterEntry,PredictionAvailable;
   public int BatchIndex,BatchCount,DamageEvents,DiagnosticPrimitives;
-  public int CameraShells;
+  public int CameraShells,ScenePlanes,CommandsExecuted,SceneContacts;public string ReplayStatus="";
   public float WaypointDistance=-1,CurrentG,PeakG;
   public bool WaypointReached;
   public string FinishReason="";

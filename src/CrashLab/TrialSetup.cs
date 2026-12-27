@@ -52,9 +52,11 @@ namespace NuclearCrashLab
    var settings=JsonConvert.DeserializeObject<Scenario>(File.ReadAllText(path));
    if(settings==null)throw new InvalidDataException("Preset is empty");
    Validate(settings);
-   if(panelCatalog.Length>0&&!Array.Exists(panelCatalog,entry=>entry.Key==settings.VehicleKey))
+   if(settings.Scene==null&&panelCatalog.Length>0&&!Array.Exists(panelCatalog,entry=>entry.Key==settings.VehicleKey))
     throw new InvalidOperationException("Load the mod that provides "+settings.VehicleKey+" before using this preset");
-   draft=settings;
+   if(settings.Scene!=null&&panelCatalog.Length>0)foreach(var plane in settings.Scene.Planes)
+    if(!Array.Exists(panelCatalog,e=>e.Key==plane.Key&&e.Kind=="Aircraft"))throw new InvalidOperationException("Aircraft unavailable in this profile: "+plane.Key);
+   draft=settings;undo=null;selectedPlane=selectedPoint=0;InvalidatePlan();
    numberText.Clear();
    invalidNumbers.Clear();
    presetMessage="Loaded "+path;
@@ -85,6 +87,7 @@ namespace NuclearCrashLab
     var specificForce=(velocity-previousLoadVelocity)/Time.fixedDeltaTime-Physics.gravity;
     state.CurrentG=Vector3.Dot(specificForce,loadBody.rotation*Vector3.up)/9.80665f;
     state.PeakG=Mathf.Max(state.PeakG,Mathf.Abs(state.CurrentG));
+    loadTrack?.WriteLine(FormattableString.Invariant($"{Time.time-began:F5},{velocity.magnitude:F4},{state.CurrentG:F5}"));
    }
    previousLoadVelocity=velocity;
    loadSampleReady=true;
@@ -116,19 +119,30 @@ namespace NuclearCrashLab
 
   void DrawWaypointMap()
   {
-   draft.WaypointEnabled=GUILayout.Toggle(draft.WaypointEnabled,"Fly toward a waypoint");
+   Section("NAVIGATION");draft.WaypointEnabled=ToggleRow(draft.WaypointEnabled,"Fly toward a waypoint");
    if(!draft.WaypointEnabled)return;
    GUILayout.Label("Click the map to place the waypoint. Up is +Z. Range ±10 km from the arena.");
    FloatInput("WaypointX","Waypoint X from arena (m)");
    FloatInput("WaypointZ","Waypoint Z from arena (m)");
    FloatInput("WaypointAltitude","Waypoint height above arena (m)");
    var map=GUILayoutUtility.GetRect(240,160,GUILayout.ExpandWidth(true));
-   GUI.Box(map,GUIContent.none);
+   Round(map,Depth,5);Round(map,Divider,5,1);
+   for(int i=1;i<8;i++){
+    var c=i==4?Hover:Surface;
+    Fill(new Rect(map.x+map.width*i/8,map.y+1,1,map.height-2),c);
+    Fill(new Rect(map.x+1,map.y+map.height*i/8,map.width-2,1),c);
+   }
    var aircraft=target&&arena?target.transform.position-arena.transform.position:new Vector3(draft.X,0,draft.Z);
    var start=MapPoint(map,aircraft.x,aircraft.z);
    var end=MapPoint(map,draft.WaypointX,draft.WaypointZ);
-   GUI.Label(new Rect(start.x-7,start.y-10,32,22),"AC");
-   GUI.Label(new Rect(end.x-7,end.y-10,32,22),"WP");
+   if(UnityEngine.Event.current.type==EventType.Repaint)RouteStroke(start,end,Mint);
+   Dot(start,7,Depth);Dot(start,5,routeColors[1]);
+   Dot(end,10,Mint,2);
+   var key=GUILayoutUtility.GetRect(1,28,GUILayout.ExpandWidth(true));
+   Dot(new Vector2(key.x+8,key.center.y),4,routeColors[1]);
+   Caption(new Rect(key.x+20,key.y,92,28),"Aircraft",Soft,12);
+   Dot(new Vector2(key.x+116,key.center.y),5,Mint,2);
+   Caption(new Rect(key.x+130,key.y,99,28),"Waypoint",Soft,12);
    var pointer=UnityEngine.Event.current;
    if(pointer.type==EventType.MouseDown&&pointer.button==0&&map.Contains(pointer.mousePosition)){
     draft.WaypointX=Mathf.Round(Mathf.Clamp((pointer.mousePosition.x-map.center.x)/(map.width*.5f-12),-1,1)*10000);

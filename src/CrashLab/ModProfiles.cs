@@ -13,7 +13,10 @@ using UnityEngine;
 
 namespace NuclearCrashLab {
  public sealed partial class NativeLab {
-  const string LabPluginId="jp.nuclearoption.crashlab";
+  // Keep the BepInEx GUID (including config and session ownership) across
+  // upgrades from the standalone GitHub builds. NOMM has a separate ID.
+  internal const string LabPluginId="jp.nuclearoption.crashlab";
+  static bool IsLabPackage(string id)=>id==LabPluginId||id==LabIdentity.CatalogId;
   sealed class ModNeed {public string Id,Version;}
   sealed class ModChoice {
    public string Id,Name,Version,Root;public string[] Files,Guids;public ModNeed[] Needs;public Dictionary<string,string> PluginVersions;
@@ -74,7 +77,7 @@ namespace NuclearCrashLab {
     choices.Add(new ModChoice{Id=(string)meta?.Data["id"]??group.First().Metadata.GUID,Name=string.Join(" / ",group.Select(p=>p.Metadata.Name).Distinct()),Version=(string)(meta?.Data["artifact"] as JObject)?["version"]??group.First().Metadata.Version.ToString(),Root=group.Key,Files=payload,Guids=group.Select(p=>p.Metadata.GUID).ToArray(),Needs=needs.ToArray(),PluginVersions=group.ToDictionary(p=>p.Metadata.GUID,p=>p.Metadata.Version.ToString(),StringComparer.OrdinalIgnoreCase)});
    }
    // Blueprint-only packages can be enabled without a BepInPlugin class.
-   foreach(var meta in metadata.Where(m=>(string)m.Data["id"]!=LabPluginId&&!choices.Any(c=>c.Root==m.Root))){
+   foreach(var meta in metadata.Where(m=>!IsLabPackage((string)m.Data["id"])&&!choices.Any(c=>c.Root==m.Root))){
     var payload=files.Where(f=>Under(f,meta.Root)&&!metadata.Any(n=>n.Root.Length>meta.Root.Length&&Under(n.Root,meta.Root)&&Under(f,n.Root))).ToArray();
     if(!payload.Any(f=>f.EndsWith(".nobp",StringComparison.OrdinalIgnoreCase)))continue;
     var artifact=meta.Data["artifact"] as JObject;var needs=new List<ModNeed>();foreach(var dep in artifact?["dependencies"] as JArray??new JArray())needs.Add(new ModNeed{Id=(string)dep["id"],Version=(string)dep["version"]});
@@ -92,7 +95,7 @@ namespace NuclearCrashLab {
     var mod=matches[0];
     string foundVersion=mod.PluginVersions!=null&&mod.PluginVersions.TryGetValue(id,out var pluginVersion)?pluginVersion:mod.Version;
     if(!string.IsNullOrWhiteSpace(minimum)&&Version.TryParse(minimum.Split('-')[0],out var min)&&Version.TryParse(foundVersion.Split('-')[0],out var actual)&&actual<min)throw new InvalidOperationException(mod.Name+" requires version "+minimum+" or newer");
-    if(selected.ContainsKey(mod.Id))return;selected.Add(mod.Id,mod);foreach(var need in mod.Needs)if(!string.IsNullOrEmpty(need.Id)&&need.Id!=LabPluginId)add(need.Id,need.Version);
+    if(selected.ContainsKey(mod.Id))return;selected.Add(mod.Id,mod);foreach(var need in mod.Needs)if(!string.IsNullOrEmpty(need.Id)&&!IsLabPackage(need.Id))add(need.Id,need.Version);
    };
    foreach(var id in ids)add(id,null);return selected.Values.OrderBy(c=>c.Id,StringComparer.OrdinalIgnoreCase).ToArray();
   }
@@ -160,23 +163,59 @@ namespace NuclearCrashLab {
    try{string log=Path.Combine(contentSession.Session,"return-Player.log");var process=StartProfileProcess(contentSession.OriginalBepInEx,log);if(process==null)throw new IOException("The normal game did not start");Atomic(Path.Combine(contentSession.Session,"return-launch.json"),new{pid=process.Id,originalBepInEx=contentSession.OriginalBepInEx});Application.Quit();}
    catch{returningToGame=false;throw;}
   }
+  string modSearch="";
   void DrawContentModes(){
-   if(contentSession!=null){GUILayout.Label("This isolated session uses "+(contentSession.Mode=="Vanilla"?"no gameplay mods.":"your selected mods and dependencies."));if(GUILayout.Button("Open laboratory"))UIAction(OpenIntegratedLab);if(GUILayout.Button("Return to normal game"))UIAction(ReturnFromContentProfile);return;}
-   GUILayout.Label("Choose which mods the laboratory loads.");
+   if(contentSession!=null){
+    Hint(contentSession.Mode=="Vanilla"?"Isolated session with stock vehicles.":"Isolated session with selected mods and dependencies.");
+    if(SceneButton("Open laboratory",true))UIAction(OpenIntegratedLab);
+    if(SceneButton("Return to normal game"))UIAction(ReturnFromContentProfile);
+    return;
+   }
    GUI.enabled=profileBuild==null&&!closing&&GameManager.gameState==GameState.Menu;
-   if(GUILayout.Button("Start without mods",GUILayout.Height(34)))UIAction(()=>BeginContentProfile("Vanilla",new string[0]));
-   if(GUILayout.Button("Choose specific mods",GUILayout.Height(34)))UIAction(()=>{RefreshModChoices();choosingMods=!choosingMods;});
-   if(GUILayout.Button("Start with all enabled mods",GUILayout.Height(34)))UIAction(OpenIntegratedLab);
-   if(choosingMods){
-    modScroll=GUILayout.BeginScrollView(modScroll,GUILayout.Height(220));
-    var toggleStyle=new GUIStyle(GUI.skin.toggle){wordWrap=true};
-    foreach(var mod in availableMods){bool before=chosenMods.Contains(mod.Id);bool after=GUILayout.Toggle(before,new GUIContent(mod.Name+"  "+mod.Version,mod.Id),toggleStyle,GUILayout.Width(panelRect.width-60));if(after)chosenMods.Add(mod.Id);else chosenMods.Remove(mod.Id);}
-    GUILayout.EndScrollView();GUILayout.Label("Required dependencies are included automatically.");
-    GUI.enabled=GUI.enabled&&chosenMods.Count>0;if(GUILayout.Button("Start with selected mods ("+chosenMods.Count+")",GUILayout.Height(30)))UIAction(()=>BeginContentProfile("Selected",chosenMods.ToArray()));
+   if(!choosingMods){
+    if(ProfileButton("Without mods","Use stock vehicles in an isolated session. Restarts the game."))UIAction(()=>BeginContentProfile("Vanilla",new string[0]));
+    if(ProfileButton("Choose mods","Pick mods for an isolated session. Restarts the game."))UIAction(()=>{
+     RefreshModChoices();choosingMods=true;modSearch="";welcomeScroll=modScroll=Vector2.zero;
+    });
+    if(ProfileButton("All enabled mods","Start immediately with the current setup.",true))UIAction(OpenIntegratedLab);
+    GUILayout.Space(5);
+    GUILayout.Label("Leaving an isolated session restores your usual mods.");
+   }else if(availableMods.Length==0){
+    Hint("No other mods are enabled. You can start a stock session or go back to the available profiles.");
+    GUILayout.Space(10);
+    if(SceneButton("Start without mods",true))UIAction(()=>BeginContentProfile("Vanilla",new string[0]));
+    if(SceneButton("Back to start options")){choosingMods=false;welcomeScroll=Vector2.zero;}
+   }else{
+    var query=TextEntry("modSearch",modSearch,"Search by mod name or ID");
+    if(query!=modSearch){modSearch=query;modScroll=Vector2.zero;}
+    var counter=GUILayoutUtility.GetRect(1,36,GUILayout.ExpandWidth(true));
+    Caption(new Rect(counter.x+3,counter.y,counter.width-96,36),chosenMods.Count+" selected    /    "+availableMods.Length+" available",Soft,13,true);
+    if(chosenMods.Count>0&&KeyButton(new Rect(counter.xMax-87,counter.y,87,32),"Clear all",null,false,true))chosenMods.Clear();
+    modScroll=GUILayout.BeginScrollView(modScroll,GUILayout.Height(259));
+    bool any=false;
+    foreach(var mod in availableMods){
+     if((mod.Name+" "+mod.Id).IndexOf(modSearch,StringComparison.OrdinalIgnoreCase)<0)continue;
+     any=true;
+     var r=GUILayoutUtility.GetRect(1,52,GUILayout.ExpandWidth(true));r.height-=4;
+     bool selected=chosenMods.Contains(mod.Id);
+     Round(r,Hot(r)?Slate:Surface,6);
+     var check=new Rect(r.x+12,r.y+14,20,20);
+     Round(check,selected?Mint:Muted,5,selected?0:1);
+     if(selected)Icon("check",check.center.x,check.center.y,Depth,16);
+     FitText(new Rect(r.x+45,r.y+3,r.width-54,22),mod.Name,selected?Mint:Ink,14,true);
+     FitText(new Rect(r.x+45,r.y+23,r.width-54,21),mod.Version+"    /    "+mod.Id,Soft,12);
+     if(GUI.Button(r,GUIContent.none,GUIStyle.none)){if(selected)chosenMods.Remove(mod.Id);else chosenMods.Add(mod.Id);}
+    }
+    if(!any)Hint("No matches. Try another name or ID.");
+    GUILayout.EndScrollView();
+    GUILayout.Label("Required dependencies are included automatically.");
+    var controls=GUILayoutUtility.GetRect(1,40,GUILayout.ExpandWidth(true));
+    if(KeyButton(new Rect(controls.x,controls.y,112,38),"Back","left")){choosingMods=false;welcomeScroll=Vector2.zero;GUI.FocusControl(null);}
+    GUI.enabled=GUI.enabled&&chosenMods.Count>0;
+    if(KeyButton(new Rect(controls.x+122,controls.y,controls.width-122,38),"Restart with selected mods ("+chosenMods.Count+")",null,true))UIAction(()=>BeginContentProfile("Selected",chosenMods.ToArray()));
    }
    GUI.enabled=true;
-   if(profileBuild!=null)GUILayout.Label(profileStatus);
-   GUILayout.Label("Without mods / specific mods restart the game into an isolated profile. Ending that laboratory restores the normal game. The all-mods option starts here.");
+   if(profileBuild!=null)Hint(profileStatus);
   }
  }
 }

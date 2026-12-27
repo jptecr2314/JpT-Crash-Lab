@@ -15,12 +15,17 @@ namespace NuclearCrashLab {
   Texture2D pixels;float exposure;string toneMode,exposureSource;bool neutral;
   public CapturePipeline(Camera camera,Camera source){
    this.camera=camera;this.source=source;camera.CopyFrom(source);camera.enabled=false;camera.targetTexture=null;camera.rect=new Rect(0,0,1,1);
-   camera.stereoTargetEye=StereoTargetEyeMask.None;camera.allowHDR=true;camera.allowMSAA=false;camera.ResetProjectionMatrix();
+   camera.allowHDR=true;camera.allowMSAA=false;camera.ResetProjectionMatrix();
    data=camera.GetUniversalAdditionalCameraData();var native=source.GetComponent<UniversalAdditionalCameraData>();
    if(!native||rendererField==null)throw new InvalidOperationException("The native camera renderer contract is unavailable");
    data.renderType=CameraRenderType.Base;data.renderShadows=native.renderShadows;data.volumeLayerMask=native.volumeLayerMask;data.volumeTrigger=camera.transform;
    data.requiresColorOption=CameraOverrideOption.On;data.requiresDepthOption=CameraOverrideOption.On;data.renderPostProcessing=true;data.stopNaN=true;
    data.antialiasing=AntialiasingMode.FastApproximateAntialiasing;data.SetRenderer((int)rendererField.GetValue(native));
+   if(!VolumeManager.instance.isInitialized){
+    var warm=CreateTarget(320,180);
+    try{camera.targetTexture=warm;camera.Render();}
+    finally{camera.targetTexture=null;warm.Release();Object.Destroy(warm);}
+   }
    camera.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);Refresh();
   }
   public void Refresh(){

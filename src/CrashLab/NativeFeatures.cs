@@ -55,7 +55,7 @@ namespace NuclearCrashLab
    foreach(var part in owned){
     var watch=new PartWatch{Part=part,Name=part.name,Id=part.GetInstanceID(),InitialHp=part.hitPoints,Visuals=part.GetComponentsInChildren<Renderer>().Where(r=>(r is MeshRenderer||r is SkinnedMeshRenderer)&&r.GetComponentInParent<UnitPart>()==part).ToArray(),Hulls=part.GetComponentsInChildren<Collider>().Where(c=>c.GetComponentInParent<UnitPart>()==part).ToArray()};watches.Add(watch);
     foreach(var collider in watch.Hulls)if(collider.enabled&&!collider.isTrigger)initialBounds.Encapsulate(collider.bounds);foreach(var visual in watch.Visuals)if(visual.enabled&&visual.bounds.size.magnitude<400)initialBounds.Encapsulate(visual.bounds);
-    var captured=part;part.onApplyDamage+=damage=>Observe(()=>NativeDamage(captured,damage));part.onPartDetached+=p=>Observe(()=>Event(p,"detached",p.hitPoints<Convert.ToSingle(Get(p,"integrityThreshold")??0)?"native detach; integrity below threshold":"native detach event"));part.onJointBroken+=p=>Observe(()=>Event(p,"joint-break","native UnitPart.onJointBroken"));
+    var captured=part;part.onApplyDamage+=damage=>Observe(()=>NativeDamage(captured,damage));part.OnDetach+=p=>Observe(()=>Event(p,"detached",p.hitPoints<Convert.ToSingle(Get(p,"integrityThreshold")??0)?"native detach; integrity below threshold":"native detach event"));part.onJointBroken+=p=>Observe(()=>Event(p,"joint-break","native UnitPart.onJointBroken"));
    }
    Atomic(Path.Combine(takeDir,"configuration.json"),new{scenario.LiveryIndex,scenario.Weapons,scenario.Equip,initialHp=watches.Select(w=>new{w.Id,w.Name,w.InitialHp}),colliderBoundsSize=initialBounds.size.ToString(),nativeDamageObserversOnly=true});
   }
@@ -91,7 +91,7 @@ namespace NuclearCrashLab
   void FixedUpdate()
   {
    if(!ready||state.Phase!="Running")return;
-   SampleAircraftLoad();
+   FlightStep();SampleAircraftLoad();WriteWorldFrame();
    if(performanceActive)performanceSteps++;
    Observe(()=>{SampleObservedParts();
     if(scenario.Environment=="NativeWater"&&!state.WaterEntry&&owned.Any(p=>p&&p.transform.position.y<=Datum.LocalSeaY)){state.WaterEntry=true;if(state.FirstContactTime<0)state.FirstContactTime=Time.time-began;Event(owned.FirstOrDefault(p=>p),"water-entry","Observed crossing of native sea datum; not a collider contact");}
@@ -99,7 +99,7 @@ namespace NuclearCrashLab
   }
   void UpdateFeatures()
   {
-   UpdatePrediction();state.DiagnosticMode=scenario.DiagnosticMode;
+   if(flights.Count==0)UpdatePrediction();state.DiagnosticMode=scenario.DiagnosticMode;
    if(state.Phase=="Running"&&scenario.AutoSlow&&Time.timeScale>0){
     if(!slowUsed&&((state.PredictionAvailable&&state.ImpactEta<=scenario.SlowLead)||state.FirstContactTime>=0)){
      slowUsed=true;slowStart=Time.time;state.SlowMotion=true;Time.timeScale=Mathf.Min(scenario.TimeScale,scenario.SlowScale);
@@ -192,7 +192,27 @@ namespace NuclearCrashLab
   }
   void DiagnosticGUI()
   {
-   if(overlay){GUI.color=Color.white;GUI.Box(new Rect(Screen.width-490,18,470,76),"Wall-clock performance");GUI.Label(new Rect(Screen.width-480,40,450,44),string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0:F1} real FPS | {1:F2} ms | p95 {2:F2} ms\nSim/wall {3:F2}x | Recording {4} | Capture {5} fps",state.RealFps,state.FrameTimeMs,state.FrameP95Ms,state.SimulationToWallRatio,state.Recording,Time.captureFramerate));}
+   if(overlay){
+    var saved=GUI.matrix;var old=GUI.skin;
+    try{
+     ApplyDeckSkin();GUI.matrix=Matrix4x4.Scale(new Vector3(UiScale,UiScale,1));
+     float x=UiW-394;
+     if(panelVisible&&panelRect.Overlaps(new Rect(x,15,378,79)))x=16;
+     Floating(new Rect(x,15,378,79));
+     void Gauge(int index,string name,string value){
+      float left=x+15+index*90;
+      Caption(new Rect(left,22,88,18),name,Soft,11,true);
+      Caption(new Rect(left,40,88,25),value,Ink,16,true);
+     }
+     bool sample=state.RealFps>0;
+     Gauge(0,"REAL FPS",sample?state.RealFps.ToString("0.0"):"—");
+     Gauge(1,"FRAME",sample?state.FrameTimeMs.ToString("0.0")+" ms":"—");
+     Gauge(2,"P95",sample?state.FrameP95Ms.ToString("0.0")+" ms":"—");
+     Gauge(3,"SIM / REAL",sample?state.SimulationToWallRatio.ToString("0.00")+"×":"—");
+     Dot(new Vector2(x+19,78),3.5f,state.Recording?Coral:Muted);
+     Caption(new Rect(x+33,66,331,23),state.Recording?"Recording    /    Capture "+Time.captureFramerate+" fps":"Recording off",Soft,12);
+    }finally{GUI.matrix=saved;GUI.skin=old;}
+   }
    if(!camera||scenario.DiagnosticMode=="None")return;int drawn=0;
    foreach(var watch in watches){var part=watch.Part;if(!part)continue;var projected=camera.WorldToScreenPoint(part.transform.position);if(projected.z<=0)continue;
     Color color=part.IsDetached()?Color.red:Color.Lerp(Color.red,Color.green,Mathf.Clamp01(part.hitPoints/Mathf.Max(1,watch.InitialHp)));

@@ -1,37 +1,48 @@
 {
-  "id": "jp.nuclearoption.crashlab",
-  "displayName": "Nuclear Crash Lab",
-  "description": "Offline native damage and missile tests, in-game controls and selectable mod profiles.",
-  "authors": [
-    "jptecr2314"
-  ],
+  "id": "jpt.crashlab",
+  "displayName": "Jp.T Crash Lab",
+  "description": "Build offline aircraft test scenes in Nuclear Option. Draw routes, inspect native damage and debris in 3D, compare runs and record multiple camera angles. MP4 recording requires a local FFmpeg installation.",
   "tags": [
     "Utility",
     "Testing"
   ],
-  "isClientOrServer": "Client",
-  "isAiAssisted": "True",
-  "autoUpdateArtifacts": "False",
   "urls": [
     {
-      "url": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab",
-      "name": "info"
+      "name": "info",
+      "url": "https://github.com/jptecr2314/JpT-Crash-Lab"
     },
     {
-      "url": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab",
-      "name": "source"
+      "name": "source",
+      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.1/src/CrashLab"
+    },
+    {
+      "name": "release notes",
+      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.1"
+    },
+    {
+      "name": "issues",
+      "url": "https://github.com/jptecr2314/JpT-Crash-Lab/issues"
     }
   ],
+  "authors": [
+    "Jp.T"
+  ],
+  "githubOwner": "jptecr2314",
+  "githubRepoName": "JpT-Crash-Lab",
+  "releaseAssetName": "JpT-Crash-Lab-NOMM.zip",
+  "autoUpdateArtifacts": "True",
+  "isClientOrServer": "Client",
+  "isAiAssisted": "True",
   "artifacts": [
     {
-      "fileName": "NuclearCrashLab-NOMM.zip",
-      "version": "0.6.1",
+      "fileName": "JpT-Crash-Lab-NOMM.zip",
+      "version": "0.7.1",
       "category": "preRelease",
       "type": "plugin",
-      "gameVersion": "0.34.6",
-      "downloadUrl": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.6.1/NuclearCrashLab-NOMM.zip",
+      "gameVersion": "0.35.4",
+      "downloadUrl": "https://github.com/jptecr2314/JpT-Crash-Lab/releases/download/v0.7.1/JpT-Crash-Lab-NOMM.zip",
       "dependencies": [],
-      "hash": "sha256:b9b57612af647fddb51fa3136a3ab669eeafe9f1760bd9cadcb27c425d0290dd"
+      "hash": "sha256:bcc990c10b0a49c98eea292d686de77bf09b0b1c0678b61098813593f636321e"
     }
   ]
 }
