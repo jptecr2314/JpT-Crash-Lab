@@ -1,6 +1,6 @@
 # Jp.T Crash Lab 0.7.2
 
-**By Jp.T**
+**By Jp.T** · [Credits](#credits)
 
 [Download 0.7.2](https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.2) · [Source](https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.2/src/CrashLab) · [Report an issue](https://github.com/jptecr2314/JpT-Crash-Lab/issues)
 
@@ -286,3 +286,9 @@ aircraft/encoder dependencies retain their respective ownership and terms.
 Source is supplied for review; no new project-wide open-source license is implied.
 
 Scene editor tested on Windows with representative native aircraft. This does not certify every aircraft, operating system or weak-PC workload.
+
+## Credits
+
+Special thanks to [@Rhett73step](https://github.com/Rhett73step) for testing
+Crash Lab, suggesting manual controls for the Follow and Orbit cameras, and
+sharing `CrashTestSim` and `CrashEffects` as references for development.
