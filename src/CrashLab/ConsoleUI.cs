@@ -15,8 +15,9 @@ namespace NuclearCrashLab {
    Soft=new Color32(205,216,229,255),Good=new Color32(91,219,170,255),Glass=new Color32(14,20,29,244);
   const TextAnchor Middle=TextAnchor.MiddleCenter,Right=TextAnchor.MiddleRight;
   bool OverDeck(Vector2 pos){
+   if(sandboxOpen)return sandboxMap||pos.x<SideWidth||pos.y<70||pos.y>UiH-65;
    if(panelRect.Contains(pos))return true;
-   if(worldActive)return pos.y<74;
+   if(worldActive)return pos.y<74||showLinks&&pos.x>UiW-351&&pos.y<321;
    if(!Editing||state.Phase=="Running")return false;
    return choiceFold||pos.y<135||pos.y>UiH-91;
   }

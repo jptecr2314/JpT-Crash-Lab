@@ -30,7 +30,10 @@ namespace NuclearCrashLab {
      var shot=writer.Shot;var f=flights[shot.Plane];var jet=f.Jet;
      var focus=jet?jet.transform.position:World(Along(f.Plan,Time.time-began));
      Quaternion basis=jet?jet.transform.rotation:f.Rotation;
-     if(shot.View=="Placed"){
+     if(shot.View=="Interior"&&jet&&SeatPose(jet,0,out var interiorEye,out var interiorFacing)){
+      EnterCockpit(jet);camera.transform.SetPositionAndRotation(interiorEye+interiorFacing*new Vector3(shot.OffsetX,shot.OffsetY,shot.OffsetZ),interiorFacing*Quaternion.Euler(shot.Pitch,shot.Yaw,0));
+      writer.SeatFrames++;
+     }else if(shot.View=="Placed"||shot.View=="Security"){
       camera.transform.position=World(new Vector3(shot.East,shot.ASL,shot.North));
       if(shot.Track)camera.transform.LookAt(focus);
       else camera.transform.rotation=Quaternion.Euler(shot.Pitch,shot.Yaw,0);

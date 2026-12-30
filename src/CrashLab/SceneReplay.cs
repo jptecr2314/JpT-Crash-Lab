@@ -14,10 +14,19 @@ namespace NuclearCrashLab {
   sealed class RunInfo {
    public string Folder;
    public State Result;
+   public Investigation Audit;
+   public string Video;public int N,Fps;
+   public bool ReadError;public JObject Study;
+   public int BoxSamples;
+   public List<SampleMs> Timing=new List<SampleMs>();
+   public double P99,Worst;
+   public float Trigger=-1;
    public List<Vector3> Samples=new List<Vector3>();
    public string Label=>Path.GetFileName(Folder).Substring(0,Math.Min(19,Path.GetFileName(Folder).Length));
    public RunInfo(string dir){
     Folder=dir;Result=JsonConvert.DeserializeObject<State>(File.ReadAllText(Path.Combine(dir,"result.json")));
+    ReadData(this);
+    string study=Path.Combine(dir,"study.json");if(File.Exists(study))Study=JObject.Parse(File.ReadAllText(study));
     var file=Path.Combine(dir,"scene-load.csv");
     bool physics=File.Exists(file);
     if(!physics)file=Path.Combine(dir,"telemetry.csv");
@@ -62,9 +71,10 @@ namespace NuclearCrashLab {
    film?.Dispose();film=null;playing=false;if(sheet)Object.Destroy(sheet);sheet=null;
   }
   void CloseStudio(){
-   ExitWorld();StopPreview();studioOpen=false;run=baseline=null;angles=folders=Array.Empty<string>();cuts.Clear();
+   StopMonitor();ExitWorld();EndPair();StopPreview();studioOpen=false;run=baseline=null;angles=folders=Array.Empty<string>();cuts.Clear();
   }
   void LoadRun(int index){
+   StopMonitor();reportTab=hitNumber=monitorFrame=mapPick=0;EndPair();findings=false;autoEditing=false;alignAt=reviewPlane=0;findingsScroll=Vector2.zero;
    scrubFrame=-1;ExitWorld();haveSound=exportSound=false;StopPreview();angles=Array.Empty<string>();cuts.Clear();frameCount=playhead=filmFps=0;impactMarkFrame=-1;run=baseline=null;runIndex=index;studioMessage="";
    try{
     run=new RunInfo(folders[index]);compareIndex=(index+1)%folders.Length;
@@ -86,7 +96,7 @@ namespace NuclearCrashLab {
      var fx=JObject.Parse(File.ReadAllText(audio+".json"));
      haveSound=exportSound=string.IsNullOrEmpty((string)fx["fxIssue"])&&(float?)fx["fxPeak"]>0;
     }
-    editFile=main+".cuts.json";cuts.Add(new FilmCut());
+    manualFile=editFile=main+".cuts.json";cuts.Add(new FilmCut());
     if(File.Exists(editFile)){
      var saved=JsonConvert.DeserializeObject<FilmCut[]>(File.ReadAllText(editFile));
      if(saved!=null&&saved.Length>0&&saved.Length<=32&&saved[0]?.Frame==0&&saved.All(c=>c!=null&&ValidCut(c.Frame,c.View,c.Stretch))&&
@@ -108,11 +118,14 @@ namespace NuclearCrashLab {
    film=new FilmStream(FfmpegPath(),angles,playhead,filmFps);
   }
   void UpdateStudio(){
+   SyncMonitor();
+   PollMedia();
    if(exporting!=null&&exporting.IsCompleted){
     try{lastExport=exporting.GetAwaiter().GetResult();studioMessage="Saved "+Path.GetFileName(lastExport);}
     catch(Exception e){studioMessage=e.Message;}
     exporting=null;
    }
+   if(paired){PollPair();return;}
    if(worldActive||!studioOpen||film==null||!panelVisible||labMenuOpen)return;
    if(film.Error!=null){studioMessage=film.Error;StopPreview();return;}
    if(sheet&&(!playing||Time.unscaledTime<displayAt))return;
@@ -126,11 +139,11 @@ namespace NuclearCrashLab {
    if(exporting!=null||angles.Length==0)throw new InvalidOperationException("Export unavailable");
    string output=Path.Combine(run.Folder,"film-"+DateTime.Now.ToString("HHmmssfff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".mp4");
    Atomic(output+".cuts.json",new{source=Path.GetFileName(angles[0]),filmFps,frameCount,cuts});
-   exporting=FilmStream.Export(FfmpegPath(),angles,filmFps,frameCount,cuts.ToArray(),output,exportSound&&haveSound);
+   exporting=FilmStream.Export(FfmpegPath(),angles,filmFps,frameCount,cuts.ToArray(),output,exportSound&&haveSound,ChartFilter());
    studioMessage="Exporting full resolution…";
   }
   void ReportStudio(){
-   Atomic(Path.Combine(root,"studio.json"),new{studioOpen,haveSound,exportSound,playing,grid,compare,playhead,frameCount,filmFps,impactMarkFrame,angles,cuts,
+   Atomic(Path.Combine(root,"studio.json"),new{studioOpen,paired,pairPlaying,pairCursor,frameA,frameB,pairWidth=pairedImage?pairedImage.width:0,autoEditing,findings,alignAt,aligned=CanAlign(alignAt),firstA=Anchor(run?.Result,alignAt),firstB=Anchor(baseline?.Result,alignAt),haveSound,exportSound,playing,grid,compare,playhead,frameCount,filmFps,impactMarkFrame,angles,cuts,
     preview=sheet?sheet.width:0,studioMessage,lastExport,exporting=exporting!=null,samples=run?.Samples.Count,referenceSamples=baseline?.Samples.Count});
   }
   string CameraName(int n){
@@ -167,10 +180,12 @@ namespace NuclearCrashLab {
    var series=new[]{run,baseline}.Where(r=>r!=null&&r.Samples.Count>0).ToArray();
    if(series.Length==0){Caption(area,"No telemetry for this recording",Soft,15,true,Middle);return;}
    float Value(Vector3 v)=>speed?v.y:v.z;
-   float span=Mathf.Max(.1f,series.Max(r=>r.Samples.Last().x)),top=Mathf.Max(1,series.Max(r=>r.Samples.Max(Value)));
+   float origin=series.Min(r=>-Anchor(r.Result,alignAt));
+   float span=Mathf.Max(.1f,series.Max(r=>r.Samples.Last().x-Anchor(r.Result,alignAt))-origin),top=Mathf.Max(1,series.Max(r=>r.Samples.Max(Value)));
    float bottom=series.Min(r=>r.Samples.Min(Value));
    if(speed){bottom=Mathf.Max(0,bottom-.5f);top+=.5f;}
    else bottom=Mathf.Min(0,bottom);
+   top=Mathf.Max(bottom+.1f,top);
    var graph=new Rect(area.x+65,area.y+51,area.width-98,area.height-86);
    Caption(new Rect(area.x+17,area.y+5,140,32),speed?"Speed  /  m/s":"Load  /  G",Ink,15,true);
    for(int k=0;k<series.Length;k++){
@@ -184,15 +199,16 @@ namespace NuclearCrashLab {
     Fill(new Rect(graph.x,y,graph.width,1),new Color(.23f,.28f,.32f));
     Caption(new Rect(area.x+4,y-10,52,20),Mathf.Lerp(top,bottom,i/4f).ToString("0.0"),Soft,12,false,Right);
     float tick=graph.x+graph.width*i/4;Fill(new Rect(tick,graph.y,1,graph.height),Divider);
-    Caption(new Rect(tick-32,graph.yMax+5,64,22),(span*i/4).ToString("0.##")+" s",Soft,12,false,Middle);
+    Caption(new Rect(tick-32,graph.yMax+5,64,22),(origin+span*i/4).ToString("0.##")+" s",Soft,12,false,Middle);
    }
    for(int k=0;k<series.Length;k++){
-    Vector2 At(Vector3 p)=>new Vector2(graph.x+graph.width*p.x/span,graph.yMax-graph.height*(Value(p)-bottom)/(top-bottom));
+    float offset=Anchor(series[k].Result,alignAt)+origin;
+    Vector2 At(Vector3 p)=>new Vector2(graph.x+graph.width*(p.x-offset)/span,graph.yMax-graph.height*(Value(p)-bottom)/(top-bottom));
     var samples=series[k].Samples;int step=Mathf.Max(1,samples.Count/1500);
     var color=series[k]==run?routeColors[0]:routeColors[1];
-    float hit=series[k].Result.FirstContactTime;
-    if(hit>=0&&hit<=span){
-     float pos=graph.x+graph.width*hit/span;
+    float hit=Anchor(series[k].Result,alignAt==0?1:alignAt);
+    if(hit>=0&&hit-offset<=span){
+     float pos=graph.x+graph.width*(hit-offset)/span;
      Fill(new Rect(pos,graph.y,1,graph.height),new Color(color.r,color.g,color.b,.55f));
      Dot(new Vector2(pos,graph.y+(k==0?0:graph.height)),4,color);
     }
@@ -220,13 +236,13 @@ namespace NuclearCrashLab {
     Caption(new Rect(x,r.y+34,half-10,17),title,Soft,10,true);
     Caption(new Rect(x,r.y+51,half-10,26),value,Ink,17,true);
    }
-   Stat(r.x+12,"IMPACT",t.Contacts>0?t.ImpactSpeed.ToString("0.0")+" m/s":"—");
+   Stat(r.x+12,t.FirstSpeed>=0?"FIRST CONTACT":"PEAK RELATIVE",t.Contacts>0?(t.FirstSpeed>=0?t.FirstSpeed:t.ImpactSpeed).ToString("0.0")+" m/s":"—");
    Stat(r.x+half+7,"PEAK LOAD",t.PeakG.ToString("0.0")+" G");
    Fill(new Rect(r.x+12,r.y+81,r.width-24,1),Divider);
-   Caption(new Rect(r.x+12,r.y+83,r.width-19,27),$"{t.DetachedParts} / {t.Parts} parts lost     ·     {t.Contacts} contacts",Muted,12);
+   FitText(new Rect(r.x+12,r.y+83,r.width-23,27),$"{t.DetachedParts} detached  ·  {t.RemovedParts} removed  ·  {t.Contacts} contacts",Muted,12,false);
    if(!string.IsNullOrWhiteSpace(t.FirstFailure)){
     var row=GUILayoutUtility.GetRect(1,28,GUILayout.ExpandWidth(true));
-    FitText(row,"First failure    "+t.FirstFailure,Ink,13);
+    FitText(row,(info.Audit==null?"Legacy signal    ":"First separation    ")+t.FirstFailure,Ink,13);
    }
   }
   void DrawStudio(){
@@ -236,13 +252,13 @@ namespace NuclearCrashLab {
    HeaderBase();
    if(Underline(new Rect(250,0,104,63),"Scene",false,"left")){CloseStudio();return;}
    GUI.enabled=angles.Length>0;
-   if(Underline(new Rect(366,0,101,63),"Replay",!compare&&!grid,"replay")){compare=grid=false;}
-   if(Underline(new Rect(473,0,120,63),"All views",!compare&&grid,"camera")){compare=false;grid=true;}
+   if(Underline(new Rect(366,0,101,63),"Replay",!findings&&!compare&&!grid,"replay")){EndPair();findings=compare=grid=false;}
+   if(Underline(new Rect(473,0,120,63),"All views",!findings&&!compare&&grid,"camera")){EndPair();findings=compare=false;grid=true;}
    GUI.enabled=true;
-   if(Underline(new Rect(599,0,102,63),"Compare",compare)){compare=true;playing=false;}
+   if(Underline(new Rect(599,0,102,63),"Compare",!findings&&compare)){findings=false;compare=true;playing=false;}
    GUI.enabled=HasMotion;
    if(KeyButton(new Rect(UiW-332,14,145,36),"Explore in 3D","cube"))UIAction(EnterWorld);
-   GUI.enabled=angles.Length>0&&exporting==null;
+   GUI.enabled=!paired&&angles.Length>0&&exporting==null;
    if(KeyButton(new Rect(UiW-178,14,160,36),exporting==null?"Export MP4":"Exporting…","out",true))UIAction(ExportFilm);
    GUI.enabled=true;
    Fill(new Rect(0,64,width,UiH-64),Paper);Fill(new Rect(width,64,1,UiH-64),Divider);
@@ -257,14 +273,22 @@ namespace NuclearCrashLab {
    GUILayout.Space(9);
    if(run!=null){
     RunDetails(run,0);
-    if(compare){
+    if(SceneButton(findings?"Back to studio":"Investigation report",findings)){EndPair();findings=!findings;playing=false;}
+    if(findings){
+     foreach(var name in tabsAudit)if(SceneButton(name,reportTab==Array.IndexOf(tabsAudit,name))){reportTab=Array.IndexOf(tabsAudit,name);findingsScroll=Vector2.zero;}
+     if(SceneButton("Export recording"))UIAction(()=>{Share(JsonConvert.DeserializeObject<Scenario>(File.ReadAllText(Path.Combine(run.Folder,"scenario.json"))),run.Folder);studioMessage=exchangeNote;});
+     if(File.Exists(Path.Combine(run.Folder,"report.html"))&&SceneButton("Open HTML report"))UIAction(()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(run.Folder,"report.html")){UseShellExecute=true}));
+     Hint("Packages include plugin IDs. Open Files / Exchange to import.");
+    }else if(compare){
      if(folders.Length>1){
       int other=CycleItem("Compare against",compareIndex,folders.Select(TakeStamp).ToArray());
-      if(other!=compareIndex)UIAction(()=>{baseline=new RunInfo(folders[other]);compareIndex=other;});
+      if(other!=compareIndex)UIAction(()=>{baseline=new RunInfo(folders[other]);compareIndex=other;SetAlignment(alignAt);});
       if(baseline!=null)RunDetails(baseline,1);
      }else GUILayout.Label("Complete another trial to compare.");
-     Hint("Vertical lines mark first contact. Time starts at release.");
+     DrawAlignment();
     }else if(angles.Length>0){
+     EditChoice();
+     DrawMediaOptions();
      Section("CUT TO CAMERA");
      var cut=ActiveCut;
      for(int n=0;n<angles.Length;n++){
@@ -285,8 +309,9 @@ namespace NuclearCrashLab {
      GUI.enabled=cut.Frame>0;if(SceneButton("Remove cut"))UIAction(()=>{cuts.Remove(cut);Atomic(editFile,cuts);});
      GUI.enabled=true;if(SceneButton("Clear edits"))UIAction(()=>{cuts.Clear();SetCut(0,0,1);});
      GUILayout.EndHorizontal();
-     if(haveSound)exportSound=ToggleRow(exportSound,"Export effects audio");
+     if(haveSound){listen=ToggleRow(listen,"Monitor effects audio");exportSound=ToggleRow(exportSound,"Export effects audio");}
      else GUILayout.Label("Video only   /   No effects track");
+     if(run.Samples.Count>0)exportChart=ToggleRow(exportChart,"Burn in speed graph and peak G");
     }
     GUILayout.Space(7);
     if(KeyButton(GUILayoutUtility.GetRect(1,34,GUILayout.ExpandWidth(true)),"Open take folder","folder"))UIAction(()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(run.Folder){UseShellExecute=true}));
@@ -299,6 +324,8 @@ namespace NuclearCrashLab {
     return;
    }
    var stage=new Rect(width+19,76,UiW-width-38,UiH-91);
+   if(findings){DrawReport(stage);return;}
+   if(compare&&paired){DrawPair(stage);return;}
    if(compare){
     float half=stage.height*.5f;
     Plot(new Rect(stage.x,stage.y,stage.width,half-5),true);Plot(new Rect(stage.x,stage.y+half+5,stage.width,half-5),false);

@@ -42,7 +42,7 @@ namespace NuclearCrashLab {
    root=contentSession!=null?contentSession.Session:Path.IsPathRooted(requested??"")?Path.GetFullPath(requested):Path.Combine(outputRoot,"Sessions",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));
    Directory.CreateDirectory(root);Directory.CreateDirectory(Path.Combine(root,"commands"));Directory.CreateDirectory(Path.Combine(root,"done"));
    state.Pid=System.Diagnostics.Process.GetCurrentProcess().Id;
-   draft=new Scenario{VehicleKey="FastBomber1",RecordWidth=1280,RecordHeight=720};
+   draft=new Scenario{VehicleKey="FastBomber1",RecordWidth=1920,RecordHeight=1080};
   }
   void BeginSessionSettings(){
    savedScale=Time.timeScale;savedLimit=Application.targetFrameRate;savedBackground=Application.runInBackground;savedCursor=Cursor.visible;savedCursorLock=Cursor.lockState;
@@ -106,6 +106,7 @@ namespace NuclearCrashLab {
   }
   void ShutdownLab(){
    if(!labActive||closing)return;closing=true;
+   SetAgentAccess(false);sandboxOpen=false;sandboxDraft=null;
    try{
     if(state.Phase=="Running")Observe(()=>FinishTrial("closed","Laboratory closed. Results saved."));
     FinishPerformance();WritePerformance();StopRecording();CloseStudio();ClearTerrain();ResetFlights();mapOpen=false;previewTime=-1;state.Phase="Closing";ResetTimeline();ResetCameraRig();RemoveCameraTestInput();ResetCameraWeapons();DetachNativeCamera();ResetMissileTrial();

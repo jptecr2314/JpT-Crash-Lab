@@ -5,8 +5,8 @@ using UnityEngine;
 namespace NuclearCrashLab {
  public sealed partial class NativeLab {
   const int MaxPlanes=6, MaxPoints=32, MaxShots=4;
-  static readonly string[] CueNames={"Gear down","Gear up","Throttle","Engines off","Engines on","Eject","Coast","Resume route"};
-  static readonly string[] ShotNames={"Chase","Orbit","Wing","Pilot","Impact","Crew","Overhead","Ground","Far","Placed"};
+  static readonly string[] CueNames={"Gear down","Gear up","Throttle","Engines off","Engines on","Eject","Coast","Resume route","Engine failure","Wheel failure","Control loss"};
+  static readonly string[] ShotNames={"Chase","Orbit","Wing","Pilot","Impact","Crew","Overhead","Ground","Far","Placed","Interior","Security"};
   static bool Within(float n,float lo,float hi)=>n>=lo&&n<=hi;
   static Vector3 Pos(RoutePoint p)=>new Vector3(p.X,p.Y,p.Z);
   static RoutePoint Point(Vector3 v)=>new RoutePoint(v.x,v.y,v.z);
@@ -28,12 +28,13 @@ namespace NuclearCrashLab {
         (i>0&&Vector3.Distance(Pos(q),Pos(p.Path[i-1]))<5))throw new ArgumentException("Check route bounds and keep points at least 5 m apart.");
     }
     if(p.Commands==null||p.Commands.Count>32)throw new ArgumentException("Limit of 32 commands per aircraft.");
-    foreach(var c in p.Commands)if(c==null||!Within(c.At,0,86400)||!Within(c.Value,0,1)||Array.IndexOf(CueNames,c.Action)<0)
+    foreach(var c in p.Commands)if(c==null||c.Component<0||c.Component>127||!Within(c.At,0,86400)||!Within(c.Value,0,1)||Array.IndexOf(CueNames,c.Action)<0)
      throw new ArgumentException("Invalid timed command.");
    }
    if(s.Cameras==null||s.Cameras.Count>MaxShots)throw new ArgumentException("Up to four additional cameras.");
    foreach(var c in s.Cameras)if(c==null||c.Seat<0||c.Seat>63||c.Plane<0||c.Plane>=s.Planes.Count||Array.IndexOf(ShotNames,c.View)<0||
-      c.View=="Placed"&&(!Within(c.East,-120000,120000)||!Within(c.North,-120000,120000)||!Within(c.ASL,0,20000)||!Within(c.Pitch,-360,360)||!Within(c.Yaw,-360,360)))
+      !Within(c.OffsetX,-100,100)||!Within(c.OffsetY,-100,100)||!Within(c.OffsetZ,-100,100)||!Within(c.Pitch,-360,360)||!Within(c.Yaw,-360,360)||
+      (c.View=="Placed"||c.View=="Security")&&(!Within(c.East,-120000,120000)||!Within(c.North,-120000,120000)||!Within(c.ASL,0,20000)||!Within(c.Pitch,-360,360)||!Within(c.Yaw,-360,360)))
     throw new ArgumentException("Choose a plane and view for each camera.");
   }
 

@@ -1,8 +1,8 @@
-# Jp.T Crash Lab 0.7.2
+# Jp.T Crash Lab 0.7.5
 
-**By Jp.T** · [Credits](#credits)
+**By Jp.T** · [0.7.5 credits](#credits)
 
-[Download 0.7.2](https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.2) · [Source](https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.2/src/CrashLab) · [Report an issue](https://github.com/jptecr2314/JpT-Crash-Lab/issues)
+[Download 0.7.5](https://github.com/jptecr2314/JpT-Crash-Lab/releases/tag/v0.7.5) · [Agent setup](https://github.com/jptecr2314/JpT-Crash-Lab/blob/v0.7.5/tools/crash-lab/agent/README.md) · [Source](https://github.com/jptecr2314/JpT-Crash-Lab/tree/v0.7.5/src/CrashLab) · [Report an issue](https://github.com/jptecr2314/JpT-Crash-Lab/issues)
 
 An offline damage-testing laboratory inside Nuclear Option. No external launcher,
 separate game copy or PowerShell is required to use the mod.
@@ -13,6 +13,279 @@ the footage and inspect debris in 3D. Tested on Nuclear Option 0.35.4.
 installed an older standalone copy, disable it first. The
 BepInEx plugin GUID remains `jp.nuclearoption.crashlab` so your existing
 configuration, presets and recordings stay in place.
+
+## New in 0.7.5
+
+### Sandbox
+
+Open **Sandbox** in Lab tools or the scene header. Drag the numbered markers on
+the flat arena grid. Select an object with its marker or the arrows in the side
+panel. Choose aircraft and vehicle models, add a static block, adjust elevation,
+orientation, speed and dimensions, or duplicate an object. The orange marker is
+the current selection. The launch direction is an initial heading, not a crash
+prediction. Inspect placements before releasing. Up to 20 objects can share the
+arena, including six aircraft and six ground vehicles. The first slot is always
+an aircraft. The initial layout and live camera can be switched independently.
+
+**Prepare** stages the actual units. **Release** starts native simulation. You
+can also choose **Run sandbox** directly. Zero duration means free play until
+**Finish**. Adjust time from 0.1× to 2× in the panel, switch cameras, pause,
+or select an aircraft and trigger a native engine, gear or control failure.
+**Restart** saves the previous run and spawns new vehicles at the planned poses.
+This can take a moment. Use **Finish** to edit the layout. Settings stay in
+memory for this session and each run saves its plan in sandbox.json.
+
+Damage, joints and deformation stay native. Blocks are static arena colliders.
+Vehicles are indexed in investigation order, excluding blocks. The sandbox
+report maps extra vehicles back to their zero-based object slots. The live
+display shows the lead and total contact callbacks. Repeated contacts and a
+collision seen on both vehicles can produce multiple callbacks. A fault may
+be unavailable on an unsupported vehicle or already damaged component.
+
+### Agent access
+
+The optional **Crash Lab MCP** companion provides MCP over stdio, a JSON-lines
+interface and a CLI. The mod works alone. In a ready offline lab, click
+**Agents / Off** to grant local programs access to this session. Turn it off
+again or leave the lab to revoke access. Keep the switch off on untrusted
+computers. The switch does not stop a running test or encoder. A fresh grant
+has a new session ID. Manual and automated control share the same simulation.
+
+Unzip the companion separately outside the game. Use Python 3.10+ and run
+`python -B crashlab.py capabilities` or configure `python -B crashlab.py mcp`
+as a local stdio server. The enclosed README, SKILL.md and AGENTS.md explain
+the job lifecycle. Legacy QA file commands are restricted to private fixtures.
+A request receipt marked running or accepted is not a final trial result.
+Neither interface installs mods or changes multiplayer sessions.
+
+## Features introduced in 0.7.4
+
+### More flight tests
+
+Under **Lab tools → Setup → Scenario templates**, choose an aircraft and apply
+one of the following presets. Check the settings before starting. Template names
+describe initial conditions. A roll or an intercept can still miss.
+
+| Template | What to review |
+| --- | --- |
+| Asymmetric landing | Initial bank and the first time each wheel exceeds 1% suspension travel |
+| Heavy landing | Fuel request, observed fuel, initial tracked mass and chosen stores |
+| Crossing aircraft | Two routes sharing a point. Adjust the angle and rebuild both routes |
+| Combined faults | Separate first and second event times and component numbers |
+| Progressive pull | A pilot pitch input ramp over eight seconds. Check measured G and the first failures |
+| Survival | Native control fault followed by an observed flight window |
+| Rollover | Bank beyond 90° at the start |
+| Debris watch | Longer observation of contacts on loose parts and later impacts |
+
+Open **Replay → Investigation report → Trial notes**. Survival measures from the
+first observed fault or damage to a loss indicator. These indicators include
+loss of the cockpit, a static surface impulse on an attached part, airspeed proxy
+below 20 m/s or no available monitored control surfaces. The end of the test
+can cut the observation short. This is a screening measure of continued flight.
+Confirm control response in the replay. Later contacts count callbacks after
+50 ms from first contact, including interactions within the aircraft.
+
+The heavy series sweeps fuel from 0 to 100%. Its second half uses selected
+stores or the first available mount options. This stays within native loadout
+options and cannot guarantee an overweight condition. Crossing series rebuild
+the pair from 35° to 160°. Use the normal series sliders with other templates.
+The native fuel argument is now set for both the pilot and companion aircraft.
+Older takes may have full tanks despite a lower setting in the preset.
+
+### Review a structure
+
+In **Explore in 3D → Analysis**, use **Before / after** to overlay a translucent
+copy of the initial part poses aligned to the current airframe. This comparison
+uses rigid part poses and the current submesh animation. **Explode** spaces
+the replay parts apart. **Section cut** moves a camera-facing clipping plane
+through the view. Turn toward the section you want to inspect. **Clear view**
+restores normal spacing, clip distance and optics.
+
+**Parent**, **Children** and **Next sibling** navigate recorded connections.
+**Scan gaps** restores normal spacing and compares visible renderer bounds
+at the selected time. Cycle gaps above 10 cm and check their geometry visually.
+Bounding boxes can overlap, and an invisible mount can span a real gap.
+Only a completed matching series supplies **Series map**. Colour represents
+the share of runs in which that part was observed to separate, including parts
+travelling with a parent. Green means 0%, red means 100% and grey means missing
+data. Only the primary plane is aggregated. Match by name and occurrence and
+keep the model, order and build label consistent.
+
+### Direct and export
+
+Add **Security** to the scene cameras and pin the view at its world location.
+You can track an aircraft from that position. **Interior** offsets start at
+the pilot eye, measured in metres along local right, up and forward axes.
+The camera switches to chase if the seat cannot be used. Aircraft without
+interior geometry or working instruments cannot supply them to a camera.
+
+In **Explore in 3D → Camera & film**, **Largest debris** follows the
+mass-weighted centre of the heaviest visible detached group. **Event slow-mo**
+reacts to recorded damage and separation events as well as contact. Use the
+lens and focus controls for the private replay camera. **Render 3D** records
+the current camera setup, including keyframes or tracking. A stationary
+camera stays in place and the aircraft may leave the shot. It uses the take's
+resolution and frame rate, with a ten-minute output cap. This render is silent.
+
+**Split screen** combines the first two to four synchronized recorded angles.
+**Include flight telemetry** overlays time, speed, height and signed G
+interpolated from the primary vehicle's recorded samples. The single-view
+telemetry button uses the uncut main video. These separate video exports use
+FFmpeg with xstack and libass. Keep the accompanying ASS file to edit the
+labels. The regular MP4 editor retains its own cuts and audio settings.
+
+### Performance and recovery
+
+Choose **Calibration & compatibility** in the capture profile. Calibration
+samples the current preview and runs the encoder probe, then chooses a preset.
+It can switch off video when Lightweight is selected. Check recording options
+afterward. The disk estimate uses a nominal bitrate and overhead. In a free
+run the estimate is per minute. Allow extra room for exports and motion data.
+
+**Compare recording off / on** schedules a pair with the same parameters.
+See `recording-comparison.json` in the batch folder. Fixed capture cadence
+affects the comparison. Trial notes also flag up to 512 frames of 33.33 ms
+or more, with collection counts, camera work and physics steps. These are
+coincidences. A high step count alone cannot identify the cause of a stall.
+
+New recordings contain short MP4 fragments. **Files → Exchange & recovery →
+Refresh list** checks the 120 most recent take directories for missing or
+failed capture receipts. **Recover video fragments** decodes the readable
+part into a new silent file. Damaged frames or unfinished fragments may be
+lost. The original remains untouched.
+
+### Exchange recordings locally
+
+1. Open **Lab tools → Files** or **Scene → Session**. Expand **Exchange &
+   recovery**. Use **Export current preset / scene** to create a `.jptscene`.
+2. For a full take choose **Replay → Investigation report → Export recording**.
+   A `.jpttake` contains replay data and available source MP4 angles. It omits
+   aircraft assets, plugin binaries, effect audio and finished film edits.
+   Keep packages below 2 GiB, individual JSON entries below 32 MiB and the
+   manifest below 1 MiB. Large packages can pause the menu while reading or saving.
+3. Use **Open folder**. Share only files you choose. The manifest includes
+   aircraft keys, available dependency hints, plugin IDs and versions.
+   Check build labels and recorded footage before sharing. No upload occurs.
+4. Place trusted files in the recipient's **Exchange** folder. Refresh and
+   import. Imported scenes replace the draft. Save pending edits first.
+   Imported recordings get a separate folder. Missing aircraft can prevent
+   3D playback even when a video is available. No mods are auto-installed.
+5. Use **Check aircraft & plugins** for model, loadout and known plugin checks.
+   Data-only aircraft may not expose the supplying mod ID. Review the vehicle
+   keys and active plugin list in that case. The check cannot certify every
+   third-party combination.
+
+For a small standalone summary use **Open HTML report**. The original take's
+`report.html` shows part groups, damage and slow-frame data. Imported takes
+provide an HTML view of the shared text summary when available.
+
+### Start a test
+
+Open **Lab tools → Setup → Scenario templates** in single-vehicle mode.
+Choose a template, apply it to the draft, review the aircraft and run it.
+Templates set initial conditions. Aircraft behaviour and the final outcome
+depend on the native simulation. The original templates cover a gear-up landing, a
+single engine failure, a partially disabled landing gear, ditching, obstacle
+impact, loss of one surface and ejection. Partial gear triggers a native wheel
+break on an extended gear. Control loss commands a native surface lock.
+The templates leave the aircraft selection, weapons configuration and
+capture settings in the draft. They disable automatic missile trials.
+
+**Timed event** and the scene editor's **Timed commands** can schedule
+a fault. Index 1 selects the first supported entry in the relevant list.
+Gear units are ordered by name then side. Engine order follows the aircraft.
+Check the timeline for unavailable components or ejection seats. A component
+can be absent on an aircraft or disappear before the scheduled instant.
+Only explicitly scheduled faults call the game's failure handlers. No custom
+deformation, spring forces, joint limits or damage multipliers are added.
+Both physics choices use **Base game**, including saved preview presets.
+
+Use **Camera → Missile** to follow a lab missile during its lifetime.
+Select the **Systems** overlay to monitor the primary vehicle during a solo trial.
+
+### Profiles and series
+
+Choose a profile in **Scene → Session** or **Lab tools → Setup**. Changing
+the profile sets starting resolutions and telemetry detail. Check **Cameras**
+for the actual dimensions and whether recording is on. Selecting Lightweight
+turns MP4 off. Other profiles respect the existing recording switch.
+
+| Profile | Motion target | Video preset | Investigation |
+| --- | --- | --- | --- |
+| Lightweight | 10 Hz | 720p30 | Basic systems, no overlap scan or replay effects |
+| Balanced | 30 Hz | 1080p30 | Intersection scan and local mesh transforms |
+| Cinematic | Up to 60 Hz | 1440p30, optional 4K | More frequent telemetry and animated transforms |
+
+Motion sampling is limited to actual physics ticks. **Test encoder capacity**
+runs parallel synthetic FFmpeg encodes to a null output for the configured
+camera count. These results exclude rendering, readback and disk costs.
+Allow headroom. Lower the number of views first if the encoder falls behind.
+
+**Test series** runs 5, 10 or 25 timed trials. Each slider sweeps from below
+to above the draft value. All three change together, so leave two at zero
+to isolate a single variable. Use zero on all sliders for a repeatability
+test. The scene version adjusts the primary plane's speed, starting height
+and first leg. Each batch runs at 1× without video or automatic slow motion.
+Use **Show series files** for batch.json and statistics.json. Statistics
+include detached counts, range, mean, median and potential outliers based
+on the interquartile range. Peak frame time is empty when no eligible
+foreground frames were observed.
+
+### Investigate and share
+
+**Replay → Investigation report** includes eight analysis pages.
+
+* **Propagation** orders HP loss, joint notices, broken mounts, separation and
+  removal. Select an entry to inspect the part in a recorded 3D replay.
+  Simultaneous events do not establish a causal chain.
+* **Impacts** shows the first contact point of each saved collision callback,
+  angle to the surface, relative speed and total callback impulse. A physical
+  collision can generate many callbacks. Save limits are 128 for Lightweight
+  and 2,048 for the other profiles across the scene.
+* **Systems** scrubs fuel, RPM, control inputs, controls available and active
+  gear units, bodies and colliders from the original aircraft. Up to 12,000
+  samples are shared across the scene. Newly spawned objects can fall outside
+  the original tracking set.
+* **Wreckage** shows last observed positions on a north-up plot. Pick a dot
+  or cycle parts to read its mass and position and locate it in 3D.
+* **Geometry** checks initial intersections between different parts of one
+  aircraft. It stores up to 4,096 bounds and limits candidate pairs to 8,192.
+  Overlap is a review cue. Some connections deliberately overlap and some
+  pairs ignore collisions. Check attached groups against the model.
+* **Performance** charts actual frame times against simulation time. Capture,
+  loss of focus, time scaling and real-time intervals are distinguished.
+* **Versions** compares aircraft using a baseline selected under **Compare**.
+  Enter an aircraft build label before each trial. Matching uses the aircraft
+  key, part name and occurrence, so renamed parts and reordered duplicates
+  need manual review. Build labels are supplied by the tester.
+
+Share **diagnosis.txt** from the take folder for a compact structural
+report. Detailed observations remain in investigation.json. These reports
+are local. The lab does not upload them.
+
+### Direct a replay
+
+Inside **Explore in 3D**, cycle **Integrity → HP heat → X-ray → Colliders →
+Links**. HP heat shows loss relative to starting HP, in ten steps. Grey means
+unavailable. X-ray makes the surfaces transparent and highlights the selected
+component. Collider outlines are initial bounds attached to recorded poses.
+For non-box shapes they are enclosing boxes. Links follow native attachments.
+
+Select a component and use **Follow part**, even after it detaches. Pause,
+move the camera and add keys at different times. **Follow path** interpolates
+position and orientation with eased transitions. Remove key deletes the
+nearest key. The take stores up to 64 keys in camera-path.json. **Reverse**
+and **Impact ramp** control 3D playback. They never rewind the simulation.
+
+Playback resolves recorded material names against locally available materials.
+Animated rigid submeshes are sampled with a limit of 2,400 watched transforms
+and 60,000 changes. Recordings cannot restore missing models, runtime shader
+properties, procedural animations or all livery differences.
+Effects use depth-tested world geometry in 3D review. The standard film editor uses
+original camera footage. **Monitor effects audio** plays the available
+effects track while editing, including pitch changes at reduced speeds.
+**Burn in speed graph and peak G** includes a summary graph and first contact
+marker on the exported film and requires FFmpeg with drawtext.
 
 ## Draw a scene
 
@@ -106,7 +379,7 @@ Up to 32 segments are saved automatically beside the main MP4 as .cuts.json.
 captures the general and heavy effects buses to a stereo .fx.wav file. Select
 **Export effects audio** to encode them as AAC, with the same cuts and
 speed changes. A silent or unavailable track leaves video-only export
-available. The source videos and preview are silent. Voice chat, microphone
+available. Source MP4s are silent. The editor can monitor their effects sidecar. Voice chat, microphone
 and menu music are outside the capture. Wait for the saved filename before
 exiting. The editor uses 640×360 previews per angle and opens the last
 recording session in each take.
@@ -118,6 +391,48 @@ requires the aircraft models from the original profile. It reconstructs
 sampled rigid parts without replaying physics. Fire, smoke, exact paint,
 moving subassemblies and avionics may differ or be absent. Motion capture
 stops at 128 MiB per take. The film editor exports the recorded video angles.
+
+## Native investigation
+
+**Scene → Session** and **Lab tools → Setup** offer **Base game** and
+**New / preview**. Both use native physics in this build. Presets keep the
+requested preference. The effective setting stays Base. Other installed mods
+can change physics independently. Use the unmodded profile for a stock
+reference. The lab detects SeatCam, RangeLab and CrashEffects plugin IDs.
+It does not install or control these plugins.
+
+**Replay → Investigation report** separates first contact and peak relative
+speed, damage, joint notices, broken mounts, separation and removal.
+Select the plane number to switch aircraft. A child can leave in a group
+with its parent. Groups use observed links and percentages of initial
+tracked part mass. Spread is the mass-weighted RMS distance from the
+surviving parts’ centre. Travel is the horizontal distance from first contact
+to the largest group's final centre, including airborne motion.
+The part index shows final global coordinates in metres for tracked parts.
+Crew status reflects observed pilot objects.
+
+**Explore in 3D → Inspect structure** colours replay meshes.
+Cycle through parts, focus one or jump to its damage or separation.
+The legend totals all recorded planes, excluding ejection seats.
+**Effects** toggles projected impact marks, scrapes, dust, sparks, smoke
+and water spray. This illustrative layer uses the replay camera depth test. It does
+not simulate fire or appear in standard film edits. Both layers start off.
+Older takes retain the features supported by their recordings.
+
+In **Compare**, align graphs at release, contact, damage or separation.
+**A / B video** plays two different 0.7.3 or newer main recordings at matching FPS
+over their common frame range. Choose an event captured in both.
+Playback uses source frame time, so different slow-motion settings can
+produce different rates of physical time. **Auto cut** chooses available
+angles and slows the first recorded impact event. Its cuts live in a
+separate `.cuts.json.auto.json` file. Select **Manual** for the original edit.
+
+Each completed take includes `investigation.json`. **Black box** keeps up
+to 15 seconds of primary motion before first damage, separation, contact
+or water entry, plus up to 5 seconds after. Without a trigger it keeps the
+last 15 seconds. Sampling requires a tracked body and ends with the trial.
+Disable **Detailed contacts CSV** for a header-only contacts file while
+retaining summary counts. The black box can also be disabled.
 
 ## Install and open
 
@@ -289,6 +604,7 @@ Scene editor tested on Windows with representative native aircraft. This does no
 
 ## Credits
 
-Special thanks to [@Rhett73step](https://github.com/Rhett73step) for testing
-Crash Lab, suggesting manual controls for the Follow and Orbit cameras, and
-sharing `CrashTestSim` and `CrashEffects` as references for development.
+Special thanks to [@Rhett73step](https://github.com/Rhett73step) for sharing
+`CrashTestSim` and `CrashEffects` as references for **Jp.T Crash Lab 0.7.5**.
+
+Crash Lab uses its own implementation. Neither plugin is required.

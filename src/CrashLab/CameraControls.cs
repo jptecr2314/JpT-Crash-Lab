@@ -112,7 +112,8 @@ namespace NuclearCrashLab {
     if(CameraButton(cameraShellKey.Value))UIAction(FireCameraShell);
    }
    Vector3 center=arena.transform.position,focus=LiveJet?LiveJet.transform.position:target?target.transform.position:center+Vector3.up*15;
-   if(scenario.CameraMode=="Free"){
+   if(scenario.CameraMode=="Missile"&&trialMissile){missileCameraFrames++;var m=trialMissile.transform;camera.transform.position=m.position-m.forward*10+m.up*2;camera.transform.LookAt(m.position+m.forward*12,m.up);}
+   else if(scenario.CameraMode=="Free"){
     MoveFreeCamera(typing);
    }else if(scenario.CameraMode=="Cockpit"){
     if(!cockpitAircraft||!cockpitAircraft.cockpitViewPoint||!cockpitAircraft.cockpit||cockpitAircraft.cockpit.IsDetached()){LeaveCockpit();SetLabCameraMode("Free");return;}

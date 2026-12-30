@@ -64,6 +64,8 @@ namespace NuclearCrashLab
   {
    if(state.Phase!="Running")return;
    var e=Event(part,"damage","native UnitPart.onApplyDamage");if(e==null)return;
+   if(state.FirstDamageTime<0){state.FirstDamageTime=e.Time;if(audit!=null)audit.DamageFrame=state.Recording?state.Frames:-1;}
+   if(nodeById.TryGetValue(e.PartId,out var node)&&node.Damage<0)node.Damage=e.Time;
    e.Pierce=damage.pierceDamage;e.Blast=damage.blastDamage;e.Fire=damage.fireDamage;e.Impact=damage.impactDamage;
    // CSV is emitted here after native damage channels are available.
    FlushEvent(e);
@@ -83,7 +85,7 @@ namespace NuclearCrashLab
     AddTimelineOnce("first-detachment",watch.Name,source);
    }
    if(type=="damage"&&state.FirstDamage=="")state.FirstDamage=e.Part;
-   if((type=="detached"||type=="joint-break"||type=="destroyed")&&state.FirstFailure==""){state.FirstFailure=e.Part;state.FirstFailureTime=e.Time;Atomic(Path.Combine(takeDir,"first-failure.json"),e);}
+   if(type=="detached"&&state.FirstFailure==""){state.FirstFailure=e.Part;state.FirstFailureTime=e.Time;}
    if(type!="damage")FlushEvent(e);return e;
   }
   void FlushEvent(DamageEvent e){eventLog?.WriteLine(FormattableString.Invariant($"{e.Sequence},{e.Time},{e.VideoFrame},{e.Type},{e.PartId},{Csv(e.Part)},{e.Hp},{e.Pierce},{e.Blast},{e.Fire},{e.Impact},{e.Force},{Csv(e.Source)}"));}
@@ -91,7 +93,7 @@ namespace NuclearCrashLab
   void FixedUpdate()
   {
    if(!ready||state.Phase!="Running")return;
-   FlightStep();SampleAircraftLoad();WriteWorldFrame();
+   FlightStep();CheckFailure();TickStudy();SampleAircraftLoad();Observe(PollInvestigation);WriteWorldFrame();
    if(performanceActive)performanceSteps++;
    Observe(()=>{SampleObservedParts();
     if(scenario.Environment=="NativeWater"&&!state.WaterEntry&&owned.Any(p=>p&&p.transform.position.y<=Datum.LocalSeaY)){state.WaterEntry=true;if(state.FirstContactTime<0)state.FirstContactTime=Time.time-began;Event(owned.FirstOrDefault(p=>p),"water-entry","Observed crossing of native sea datum; not a collider contact");}
@@ -176,16 +178,17 @@ namespace NuclearCrashLab
    if(trials==null||trials.Length==0||trials.Length>25)throw new Exception("A batch must contain 1 to 25 trials");
    foreach(var trial in trials){
     if(trial==null||trial.ManualFinish)throw new InvalidOperationException("Batch runs require a timed scenario");
-    Validate(trial);
+    Validate(trial);CheckScene(trial.Scene);
    }
   }
   IEnumerator Batch(Scenario[] trials)
   {
-   batchActive=true;batchCancel=false;state.BatchCount=trials.Length;state.BatchIndex=0;string folder=Path.Combine(outputRoot,"Batches",DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(folder);state.BatchFolder=Path.GetFullPath(folder);var results=new List<object>();
+   batchActive=true;batchCancel=false;state.BatchCount=trials.Length;state.BatchIndex=0;string folder=Path.Combine(IsPrivateProfile?root:outputRoot,"Batches",DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(folder);state.BatchFolder=Path.GetFullPath(folder);var results=new List<object>();var series=new List<SeriesPoint>();
    bool completed=false;try{
     for(int i=0;i<trials.Length&&!batchCancel;i++){
      state.BatchIndex=i+1;scenario=trials[i].Copy();var preparation=Prepare(false);while(preparation.MoveNext())yield return preparation.Current;
      if(batchCancel){state.Phase="Cancelled";Time.timeScale=0;WriteSummary();break;}Release();while(state.Phase=="Running"&&!batchCancel)yield return new WaitForSecondsRealtime(.1f);if(!batchCancel&&state.Phase!="Complete")throw new Exception("Native trial did not complete");
+     if(!batchCancel)SaveSeries(folder,series);
      results.Add(new{scenario=scenario.Copy(),state=JsonConvert.DeserializeObject<State>(JsonConvert.SerializeObject(state))});Atomic(Path.Combine(folder,"batch.json"),new{status=batchCancel?"Cancelled":"Running",completed=results.Count,total=trials.Length,results});
     }completed=!batchCancel&&results.Count==trials.Length;
    }finally{batchActive=false;Atomic(Path.Combine(folder,"batch.json"),new{status=batchCancel?"Cancelled":completed?"Complete":"Failed",completed=results.Count,total=trials.Length,results});SaveState();}
@@ -212,6 +215,22 @@ namespace NuclearCrashLab
      Dot(new Vector2(x+19,78),3.5f,state.Recording?Coral:Muted);
      Caption(new Rect(x+33,66,331,23),state.Recording?"Recording    /    Capture "+Time.captureFramerate+" fps":"Recording off",Soft,12);
     }finally{GUI.matrix=saved;GUI.skin=old;}
+   }
+   if(scenario.DiagnosticMode=="Systems"){
+    var sample=audit?.Systems.LastOrDefault(u=>u.Plane==primaryFlight);
+    if(sample==null)return;
+    var prev=GUI.matrix;var skin=GUI.skin;
+    try{
+     ApplyDeckSkin();GUI.matrix=Matrix4x4.Scale(new Vector3(UiScale,UiScale,1));
+     float left=UiW-394;if(panelVisible&&panelRect.Overlaps(new Rect(left,104,378,131)))left=16;
+     Floating(new Rect(left,104,378,131));
+     Caption(new Rect(left+15,111,344,24),"SYSTEMS    /    P"+(primaryFlight+1)+"     "+ShortTime(sample.At),Mint,12,true);
+     Caption(new Rect(left+15,137,344,22),$"Fuel {sample.Fuel:0} kg     Power {sample.Throttle:P0}     Gear {sample.Gear}",Ink,13,true);
+     Caption(new Rect(left+15,160,344,22),$"Spinning {sample.Working}/{sample.Engines}     Controls free {sample.Unlocked}/{sample.Controls}",Ink,13);
+     Caption(new Rect(left+15,183,344,22),$"Roll {sample.Roll:0.00}    Pitch {sample.Pitch:0.00}    Yaw {sample.Yaw:0.00}",Ink,13);
+     Caption(new Rect(left+15,206,344,22),$"{sample.Bodies} bodies    {sample.Colliders} colliders    {sample.Parts} attached",Soft,13);
+    }finally{GUI.matrix=prev;GUI.skin=skin;}
+    return;
    }
    if(!camera||scenario.DiagnosticMode=="None")return;int drawn=0;
    foreach(var watch in watches){var part=watch.Part;if(!part)continue;var projected=camera.WorldToScreenPoint(part.transform.position);if(projected.z<=0)continue;

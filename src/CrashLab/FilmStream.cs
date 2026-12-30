@@ -29,14 +29,14 @@ namespace NuclearCrashLab {
     CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,UseShellExecute=false,RedirectStandardOutput=pipe,RedirectStandardError=true};
    return Process.Start(info);
   }
-  public FilmStream(string exe,string[] files,int frame,int fps){
+  public FilmStream(string exe,string[] files,int frame,int fps,int[] starts=null){
    if(files.Length<1)throw new ArgumentException("No video sources");
    Frame=frame-1;
    Columns=files.Length<=1?1:files.Length<=4?2:3;
    Width=Columns*640;Height=(files.Length+Columns-1)/Columns*360;
    string inputs="",graph="",layout="",pads="";
    for(int i=0;i<files.Length;i++){
-    inputs+=Input(files[i],frame,fps);
+    inputs+=Input(files[i],starts==null?frame:starts[i],fps);
     graph+=$"[{i}:v]scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1[v{i}];";
     layout+=(i==0?"":"|")+(i%Columns*640)+"_"+(i/Columns*360);pads+=$"[v{i}]";
    }
@@ -71,7 +71,7 @@ namespace NuclearCrashLab {
    cancelled=true;
    try{if(!decoder.HasExited)decoder.Kill();}catch(InvalidOperationException){}
   }
-  public static Task<string> Export(string exe,string[] files,int fps,int frames,FilmCut[] cuts,string output,bool audio){
+  public static Task<string> Export(string exe,string[] files,int fps,int frames,FilmCut[] cuts,string output,bool audio,string chart=""){
    string inputs="",graph="",pads="",sound="",audioPads="";
    int total=0;
    for(int i=0;i<cuts.Length;i++){
@@ -87,7 +87,7 @@ namespace NuclearCrashLab {
      audioPads+=$"[a{i}]";
     }
    }
-   graph+=pads+$"concat=n={cuts.Length}:v=1:a=0[out]";
+   graph+=pads+$"concat=n={cuts.Length}:v=1:a=0"+(chart.Length>0?","+chart:"")+"[out]";
    if(audio){
     inputs+=" -i \""+files[0]+".fx.wav\"";
     graph+=sound+";"+audioPads+$"concat=n={cuts.Length}:v=0:a=1[mix]";

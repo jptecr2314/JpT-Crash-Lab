@@ -26,6 +26,7 @@ namespace NuclearCrashLab {
   float nextTrack;
   bool PlayerFlying=>scenario.Scene!=null&&scenario.Scene.Pilot>=0;
   void ResetFlights(){
+   StopInvestigation();ClearSandboxBodies();
    StopKelly();CloseTrack();livePlane=-1;liveSeat=0;
    foreach(var f in flights){
     if(ReferenceEquals(f.Jet,target))continue;
@@ -90,7 +91,7 @@ namespace NuclearCrashLab {
      var paint=p.Paint<0?default(LiveryKey):new LiveryKey(p.Paint);
      var staging=new GlobalPosition(start.x,start.y+800+150*i+p.Speed,start.z);
      spawningScenePeer=true;
-     try{f.Jet=spawner.SpawnAircraft(null,def.unitPrefab,load,1,paint,staging,f.Rotation,f.Velocity,null,reference.CurrentHQ,"Lab P"+(i+1),1,p.Fuel);}finally{spawningScenePeer=false;}
+     try{f.Jet=spawner.SpawnAircraft(null,def.unitPrefab,load,p.Fuel,paint,staging,f.Rotation,f.Velocity,null,reference.CurrentHQ,"Lab P"+(i+1),1,1);}finally{spawningScenePeer=false;}
     }
     if(!f.Jet)throw new InvalidOperationException("Failed to spawn P"+(i+1));
     flights.Add(f);
@@ -141,7 +142,7 @@ namespace NuclearCrashLab {
    Atomic(Path.Combine(takeDir,"scene-result.json"),new{
     estimate=prediction.Label,estimateModel="Straight segments at constant speed, 15 m proximity to centre or selected offset, excluding pilot input, commands and dynamics",
     primaryPlane=Lead(scenario.Scene)+1,planes=flights.Select(f=>new{number=f.Index+1,f.Plan.Key,targetPlane=f.Plan.LeadP1?f.Plan.TargetPlane+1:0,f.FirstPart,f.FirstRight,f.LeadSteps,f.ControlSteps,f.DetachedAtStart,simplified=f.Jet&&f.Jet.simplePhysics,f.Contacts,f.Next,f.Coast,f.Failed,
-    damaged=f.Parts.Count(p=>!p||p.hitPoints<99.9f),detached=f.Parts.Count(p=>!p||p.IsDetached()),parts=f.Parts.Length})});
+    removed=f.Parts.Count(p=>!p),damaged=f.Parts.Count(p=>p&&p.hitPoints<99.9f),detached=f.Parts.Count(p=>p&&p.IsDetached()),parts=f.Parts.Length})});
   }
   void FlightStep(){
    if(flights.Count==0)return;
@@ -155,6 +156,7 @@ namespace NuclearCrashLab {
        case "Gear down":case "Gear up":f.Jet.SetGear(command.Action=="Gear down");break;
        case "Throttle":f.Throttle=command.Value;f.Jet.GetInputs().throttle=f.Throttle;break;
        case "Engines off":case "Engines on":if(f.Jet.Ignition!=(command.Action=="Engines on"))f.Jet.CmdToggleIgnition();break;
+       case "Engine failure":case "Wheel failure":case "Control loss":NativeFailure(f.Jet,f.Parts,command.Action,command.Component);break;
        case "Eject":if(!f.Jet.pilots.Any(p=>p&&p.HasEjectionSeat()))throw new InvalidOperationException("No ejection seat");f.Jet.StartEjectionSequence();break;
        case "Coast":case "Resume route":if(f.Index==scenario.Scene.Pilot)throw new InvalidOperationException("Manual flight");f.Coast=command.Action=="Coast";break;
       }
@@ -175,6 +177,7 @@ namespace NuclearCrashLab {
   class ScenePilot {
    static bool Prefix(Pilot __instance){
     var lab=Instance;
+    if(lab&&lab.labActive&&__instance&&__instance.aircraft&&lab.IsSandboxPeer(__instance.aircraft))return false;
     if(!lab||!lab.labActive||lab.flights.Count==0||!__instance.aircraft||(__instance.aircraft==lab.target&&lab.PlayerFlying))return true;
     foreach(var f in lab.flights)if(f.Jet==__instance.aircraft){
 
@@ -198,6 +201,7 @@ namespace NuclearCrashLab {
    static bool Prefix(Aircraft __instance){
     var lab=Instance;if(!lab||!lab.labActive)return true;
     foreach(var f in lab.flights)if(f.Jet==__instance)return false;
+    foreach(var b in lab.sandboxBodies)if(b.Unit==__instance)return false;
     return true;
    }
   }
@@ -209,6 +213,7 @@ namespace NuclearCrashLab {
    }
    static bool Prefix(Pilot __0){
     var lab=Instance;
+    if(lab&&lab.labActive&&__0&&__0.aircraft&&lab.IsSandboxPeer(__0.aircraft))return false;
     if(!lab||!lab.labActive||lab.flights.Count==0||!__0||!__0.aircraft||(__0.aircraft==lab.target&&lab.PlayerFlying))return true;
     foreach(var f in lab.flights)if(f.Jet==__0.aircraft){
      return false;

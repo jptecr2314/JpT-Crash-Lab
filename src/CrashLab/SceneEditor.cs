@@ -18,7 +18,7 @@ namespace NuclearCrashLab {
   MapSettings settings;
   string planeSearch="";
   static readonly Color[] routeColors={new Color32(255,185,65,255),new Color32(70,212,255,255),new Color(.58f,1,.51f),new Color(1,.5f,.78f),new Color(.81f,.71f,1),Color.white};
-  bool Editing=>labActive&&ready&&panelVisible&&panelTab==6&&draft.Scene!=null;
+  bool Editing=>!sandboxOpen&&labActive&&ready&&panelVisible&&panelTab==6&&draft.Scene!=null;
   ScenePlane Current=>draft.Scene.Planes[Mathf.Clamp(selectedPlane,0,draft.Scene.Planes.Count-1)];
   void InvalidatePlan(){forecastDue=0;estimate=null;}
   void Remember(){
@@ -35,7 +35,7 @@ namespace NuclearCrashLab {
    var key=draft.VehicleKey=="FastBomber1"?"SmallFighter1":panelCatalog.FirstOrDefault(c=>c.Key==draft.VehicleKey&&c.Kind=="Aircraft")?.Key??"SmallFighter1";
    var p=new ScenePlane{Key=key};
    p.Path.Add(Point(origin));p.Path.Add(Point(origin+Vector3.forward*3000));
-   draft.Scene=new ScenePlan();draft.Scene.Planes.Add(p);
+   draft.Sandbox=null;draft.Scene=new ScenePlan();draft.Scene.Planes.Add(p);
    draft.Record=false;draft.Duration=45;draft.ManualFinish=false;draft.AutoSlow=false;
    draft.CameraMode="Follow";draft.CameraX=35;draft.CameraY=18;draft.CameraZ=-60;
    selectedPlane=selectedPoint=deckPage=0;choiceFold=false;undo=null;mapScale=.14f;mapCenter=new Vector2(origin.x,origin.z+1200);
@@ -94,11 +94,11 @@ namespace NuclearCrashLab {
   }
   bool SceneView(){
    if(studioOpen){if(worldActive)UpdateWorldCamera();return true;}
-   if(state.Phase=="Running"&&flights.Count>0){previewTime=-1;return false;}
+   if(state.Phase=="Running"){previewTime=-1;return false;}
    if(!Editing){previewTime=-1;return false;}
    if(choiceFold)return true;
    if(!textEntryFocused&&CameraButton(KeyCode.M)){if(mapOpen)JumpView(false);else mapOpen=true;previewTime=-1;drag=-1;}
-   
+
    if(mapOpen)return true;
    if(previewTime<0)return false;
    var a=Along(Current,previewTime);var b=Along(Current,previewTime+.2f);
@@ -447,7 +447,7 @@ namespace NuclearCrashLab {
    if(selectedPoint>0){q=p.Path[selectedPoint];q.Y=Slide("Point ASL",q.Y,0,15000," m");}
    GUILayout.BeginHorizontal();
    if(SceneButton("End at surface")){Remember();p.LeadP1=false;var end=p.Path.Last();end.Y=Mathf.Max(0,GroundAt(Pos(end))-.25f);selectedPoint=p.Path.Count-1;}
-   
+
    if(SceneButton("Clear turns")){Remember();p.Path.RemoveRange(1,p.Path.Count-2);selectedPoint=0;}
    GUILayout.EndHorizontal();
    if(s.Planes.Count>1){Section("INTERCEPTION");DrawLead(p);}
@@ -479,6 +479,7 @@ namespace NuclearCrashLab {
     for(int i=0;i<p.Commands.Count;i++){
      var c=p.Commands[i];c.Action=Cycle("Command "+(i+1),c.Action,CueNames);
      c.At=Slide("Time",c.At,0,Mathf.Max(c.At,draft.ManualFinish?600:draft.Duration)," s",.1f);
+     if(IsFailure(c.Action))c.Component=Mathf.RoundToInt(Slide("Part number",c.Component+1,1,32,""))-1;
      if(c.Action=="Throttle")c.Value=Slide("Power",c.Value*100,0,100," %")/100;
      if(SceneButton("Remove command")){p.Commands.RemoveAt(i);break;}
     }
@@ -500,12 +501,17 @@ namespace NuclearCrashLab {
     for(int i=0;i<s.Cameras.Count;i++){
      var c=s.Cameras[i];c.Plane=CycleItem("Camera "+(i+2),c.Plane,s.Planes.Select((p,k)=>PlaneName(k,p.Key)).ToArray());
      c.View=Cycle("View",c.View,ShotNames);
-     if(c.View=="Placed"){
+     if(c.View=="Interior"){
+      c.OffsetX=Slide("Right",c.OffsetX,-30,30," m");c.OffsetY=Slide("Up",c.OffsetY,-30,30," m");c.OffsetZ=Slide("Forward",c.OffsetZ,-65,65," m");
+      c.Pitch=Slide("Pitch",c.Pitch,-90,90,"°");c.Yaw=Slide("Yaw",c.Yaw,-180,180,"°");
+      Hint("Offsets from pilot eye. Falls back to chase if unavailable.");
+     }
+     if(c.View=="Placed"||c.View=="Security"){
       c.Track=ToggleRow(c.Track,"Track aircraft from this position");
       GUILayout.Label($"{c.East:0} E   {c.North:0} N   {c.ASL:0} m ASL");
       GUILayout.BeginHorizontal();
       if(SceneButton("Preview camera"))RecallPlaced(c);
-      if(SceneButton("Use current view"))PinCamera(c);
+      if(SceneButton("Use current view")){string view=c.View;PinCamera(c);c.View=view;}
       GUILayout.EndHorizontal();
      }
      if(c.View=="Crew"){
@@ -523,6 +529,8 @@ namespace NuclearCrashLab {
     GUI.enabled=available||s.Kelly;s.Kelly=ToggleRow(s.Kelly,available?"Kelly’s Replay Mod  /  Record scene":"Kelly’s Replay Mod  /  unavailable");GUI.enabled=true;
    }
    if(deckPage!=3)return;
+   DrawPhysicsSettings();
+   DrawExchange();DrawSeries();
    Section("SESSION");
    draft.ManualFinish=ToggleRow(draft.ManualFinish,"Free run   /   finish manually");
    if(!draft.ManualFinish)draft.Duration=Slide("Duration",draft.Duration,1,180," s");

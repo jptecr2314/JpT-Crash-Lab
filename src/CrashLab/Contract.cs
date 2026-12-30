@@ -4,7 +4,7 @@ namespace NuclearCrashLab
 {
  internal static class LabIdentity {
   public const string Name="Jp.T Crash Lab";
-  public const string Version="0.7.2";
+  public const string Version="0.7.5";
   public const string MenuTitle="CRASH LAB";
   public const string CatalogId="jpt.crashlab";
  }
@@ -16,7 +16,7 @@ namespace NuclearCrashLab
  }
  [Serializable] public class FlightCue {
   public float At=2,Value=.5f;
-  public string Action="Gear down";
+  public string Action="Gear down";public int Component;
   public FlightCue Copy()=>(FlightCue)MemberwiseClone();
  }
  [Serializable] public class ScenePlane {
@@ -39,6 +39,7 @@ namespace NuclearCrashLab
   public int Plane,Seat;
   public float East,North,ASL,Yaw,Pitch;
   public bool Track;
+  public float OffsetX,OffsetY,OffsetZ;
   public string View="Chase";
   public SceneShot Copy()=>(SceneShot)MemberwiseClone();
  }
@@ -50,8 +51,31 @@ namespace NuclearCrashLab
   public bool SpatialReplay=true,EffectsAudio=true;
   public ScenePlan Copy(){var p=(ScenePlan)MemberwiseClone();p.Planes=Planes.ConvertAll(v=>v.Copy());p.Cameras=Cameras.ConvertAll(v=>v.Copy());return p;}
  }
+ [Serializable] public class SandboxItem {
+  public string Kind="Aircraft",Key="SmallFighter1";
+  public float X,Y=65,Z=-160,Yaw,Pitch=20,Roll,Speed=85,Width=45,Height=20,Depth=6;
+  public bool Gear;
+  public SandboxItem Copy()=>(SandboxItem)MemberwiseClone();
+ }
+ [Serializable] public class SandboxPlan {
+  public List<SandboxItem> Objects=new List<SandboxItem>();
+  public bool Video;
+  public float Seconds,Rate=1;
+  public SandboxPlan Copy(){var c=(SandboxPlan)MemberwiseClone();c.Objects=Objects.ConvertAll(o=>o.Copy());return c;}
+ }
  [Serializable] public class Scenario
  {
+  // The preference travels with a preset. No alternate solver in 0.7.5.
+  public string Study="Standard",Secondary="None";
+  public float SecondaryAt=2,CollisionAngle=90;
+  public int SecondaryIndex;
+  public string BuildLabel="";
+  public string Profile="Balanced",Failure="None";
+  public float FailureAt=2;
+  public int FailureIndex;
+  public string PhysicsPreference="Base";
+  public string EffectivePhysics=>"Base";
+  public bool BlackBox=true,FullContacts=true;
   public string VehicleKey="FastBomber1", Environment="Flat", CameraMode="Auto",DiagnosticMode="None";
   public float X=0,Z=-180,Altitude=100,Pitch=30,Yaw=0,Roll=0,SpeedKmh=220,Descent=35,Fuel=.3f,Throttle=0,TimeScale=1,ArenaSize=1200;
   public bool GearDown=false,EngineOn=false,Equip=false,Record=false;
@@ -69,10 +93,11 @@ namespace NuclearCrashLab
   public float WaypointX,WaypointZ=-3000,WaypointAltitude=1000;
   public bool MissilePrelaunchCue=true;
   public float MissileDelay=1,MissileDistance=800,MissileBearing=180,MissileElevation=0,MissileSpeedKmh=600;
-  public int RecordWidth=2560,RecordHeight=1440,RecordFps=30;public float Duration=12;
+  public int RecordWidth=1920,RecordHeight=1080,RecordFps=30;public float Duration=12;
   public bool ManualFinish;
+  public SandboxPlan Sandbox;
   public ScenePlan Scene;
-  public Scenario Copy(){var copy=(Scenario)MemberwiseClone();if(Scene!=null)copy.Scene=Scene.Copy();if(Weapons!=null)copy.Weapons=(string[])Weapons.Clone();return copy;}
+  public Scenario Copy(){var copy=(Scenario)MemberwiseClone();if(Scene!=null)copy.Scene=Scene.Copy();if(Sandbox!=null)copy.Sandbox=Sandbox.Copy();if(Weapons!=null)copy.Weapons=(string[])Weapons.Clone();return copy;}
  }
  public class Command {public string Id,Action;public int Index;public Scenario Scenario;public Scenario[] Trials;public string ContentMode;public string[] ModIds;public float X,Y,Z;}
  public class EquipmentOption {public string Key,Name;public override string ToString()=>Name;}
@@ -90,6 +115,9 @@ namespace NuclearCrashLab
   public int ActiveTrackedBodies,ActiveTrackedColliders;
   public int MissilesLaunched,MissileDetonations;public float MissileLaunchTime=-1,MissileClosestDistance=-1;
   public string MissileStatus="Disabled";
+  public float FirstDamageTime=-1,FirstDetachTime=-1,FirstJointTime=-1,FirstRemovalTime=-1,FirstSpeed=-1;
+  public int RemovedParts,JointNotices;
+  public string FirstDetach="",FirstJoint="",FirstRemoval="";
   public string FirstFailure="",FirstDamage="",BatchFolder="",Surface="",DiagnosticMode="None";
   public float FirstFailureTime=-1,FirstContactTime=-1,ImpactEta=-1,PredictedX,PredictedY,PredictedZ,CameraDistance;
   public bool SlowMotion,WaterEntry,PredictionAvailable;

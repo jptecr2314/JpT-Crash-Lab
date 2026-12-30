@@ -11,6 +11,7 @@ namespace NuclearCrashLab
 {
  public sealed partial class NativeLab
  {
+  int missileCameraFrames;
   Missile trialMissile;
   bool checkingTrialCollision;
   bool missileAttempted,trialMissileDetonated;
@@ -32,7 +33,7 @@ namespace NuclearCrashLab
   }
   void ResetMissileTrial()
   {
-   ResetTracking();
+   missileCameraFrames=0;ResetTracking();
    if(trialMissile)Object.Destroy(trialMissile.gameObject);
    trialMissile=null;missileAttempted=trialMissileDetonated=false;nextMissileSample=0;missileEvents.Clear();missileFlight.Clear();
    state.MissilesLaunched=state.MissileDetonations=0;state.MissileLaunchTime=-1;state.MissileClosestDistance=-1;state.MissileStatus=scenario.MissileEnabled?"Ready":"Disabled";

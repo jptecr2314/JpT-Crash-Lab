@@ -69,6 +69,7 @@ namespace NuclearCrashLab
    // Do not count the partial frame in which Release was called or duplicate ticks.
    if(wall>previousWall&&Time.frameCount!=performanceLastFrame){
     if(performanceLastFrame>=0&&(running||previousScale>0))performanceFrames.Add(new PerformanceFrame{WallStart=previousWall,WallEnd=wall,SimStart=previousSim,SimEnd=sim,Frame=Time.frameCount,FixedSteps=performanceSteps,Recording=previousRecording,CaptureFps=previousCapture,Focused=previousFocus,TimeScale=previousScale,VSync=previousVSync,FrameLimit=previousLimit,Boundary=boundary});
+    MeasureHitch((wall-previousWall)*1000,sim,boundary);
     if(scenario.ManualFinish&&performanceFrames.Count>FreeRunFrameLimit){
      performanceFrames.RemoveRange(0,4096);
      droppedPerformanceFrames+=4096;

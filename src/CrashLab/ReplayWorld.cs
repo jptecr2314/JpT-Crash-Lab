@@ -11,12 +11,12 @@ namespace NuclearCrashLab {
   // Only mesh references and poses go to disk. Playback uses the local catalog
   // and never instantiates a pilot, damage handler or controlled rigidbody.
   sealed class SurfaceRef {
-   public string Mesh,Name;
+   public int Track; public string Mesh,Name;
    public string[] Materials;
    public float[] Local;
   }
   sealed class BodyRef {
-   public int Flight;
+   public int Flight,PartId;
    public bool Seat;
    public string Key,Name;
    public SurfaceRef[] Surfaces;
@@ -41,13 +41,15 @@ namespace NuclearCrashLab {
   int bodySamples;
   float nextBodyTime;
   void StartWorldTrack(){
-   EndWorldTrack();
-   if(!scenario.Scene.SpatialReplay)return;
+   EndWorldTrack();watchMotion.Clear();animationCount=0;animDue=0;
+   if(scenario.Scene!=null&&!scenario.Scene.SpatialReplay)return;
    try{
     var refs=new List<BodyRef>();
     var parts=new List<TrackedPart>();
-    foreach(var f in flights){
-     var interior=new HashSet<Renderer>(Get(f.Jet,"cockpitRenderers")as Renderer[]??Array.Empty<Renderer>());
+    var recordingFlights=flights.Count>0?flights:new List<Flight>{new Flight{Jet=target as Aircraft,Parts=owned.ToArray(),Plan=new ScenePlane{Key=scenario.VehicleKey}}};
+    if(flights.Count==0)foreach(var b in sandboxBodies)recordingFlights.Add(new Flight{Jet=b.Unit as Aircraft,Index=recordingFlights.Count,Parts=b.Parts,Plan=new ScenePlane{Key=scenario.Sandbox.Objects[b.Slot].Key}});
+    foreach(var f in recordingFlights){
+     var interior=new HashSet<Renderer>((f.Jet?Get(f.Jet,"cockpitRenderers")as Renderer[]:null)??Array.Empty<Renderer>());
      // Complex physics unparents each rigidbody from the jet.
      foreach(var part in f.Parts){
       var surfaces=part.GetComponentsInChildren<MeshRenderer>().Where(r=>r.enabled&&!r.forceRenderingOff&&
@@ -55,10 +57,10 @@ namespace NuclearCrashLab {
        r.GetComponent<MeshFilter>().sharedMesh.name.IndexOf("_colmesh",StringComparison.OrdinalIgnoreCase)<0)
        .ToArray();
       bool Seat(MeshRenderer r)=>r.name=="EjectionSeat";
-      refs.Add(new BodyRef{Flight=f.Index,Key=f.Plan.Key,Name=part.name,Surfaces=surfaces.Where(r=>!Seat(r)).Select(r=>DescribeSurface(r,part.transform)).ToArray()});
+      refs.Add(new BodyRef{Flight=f.Index,PartId=part.GetInstanceID(),Key=f.Plan.Key,Name=part.name,Surfaces=surfaces.Where(r=>!Seat(r)).Select(r=>CaptureSurface(r,part.transform)).ToArray()});
       parts.Add(new TrackedPart{Part=part,Node=part.transform});
       foreach(var seat in surfaces.Where(Seat)){
-       refs.Add(new BodyRef{Flight=f.Index,Key=f.Plan.Key,Name=seat.name,Seat=true,Surfaces=new[]{DescribeSurface(seat,seat.transform)}});
+       refs.Add(new BodyRef{Flight=f.Index,PartId=part.GetInstanceID(),Key=f.Plan.Key,Name=seat.name,Seat=true,Surfaces=new[]{DescribeSurface(seat,seat.transform)}});
        parts.Add(new TrackedPart{Part=part,Node=seat.transform,IsSeat=true});
       }
      }
@@ -82,7 +84,7 @@ namespace NuclearCrashLab {
      bodyTrack.Write(v.x);bodyTrack.Write(v.y);bodyTrack.Write(v.z);
      bodyTrack.Write(q.x);bodyTrack.Write(q.y);bodyTrack.Write(q.z);bodyTrack.Write(q.w);
     }
-    nextBodyTime=now+1f/30;bodySamples++;
+    SampleAnimations(now);nextBodyTime+=1f/(scenario.Profile=="Lightweight"?10:scenario.Profile=="Cinematic"?60:30);if(nextBodyTime<now)nextBodyTime=now;bodySamples++;
     if(bodyTrack.BaseStream.Position>=128L*1024*1024){
      EndWorldTrack();uiMessage="3D track reached 128 MiB. Earlier movement is saved.";
     }
@@ -91,12 +93,14 @@ namespace NuclearCrashLab {
   void EndWorldTrack(){
    if(bodyTrack==null)return;
    bodyTrack.Dispose();bodyTrack=null;recordedParts=null;
+   if(animationCount>0)Observe(()=>Atomic(Path.Combine(takeDir,"animation.json"),watchMotion.Where(v=>v.Keys.Count>1).ToArray()));
+   watchMotion.Clear();
   }
 
   sealed class Ghost {
    public Transform Root;
-   public int Plane;
-   public bool Detached;
+   public int Plane,PartId; public bool Seat;
+   public bool Detached;public Vector3 Initial,Actual; public Quaternion StartQ; public MeshRenderer[] Meshes;
   }
   readonly List<Ghost> ghosts=new List<Ghost>();
   readonly List<Renderer> hiddenInReplay=new List<Renderer>();
@@ -129,6 +133,8 @@ namespace NuclearCrashLab {
     unmatched.Clear();extraSurfaces.Clear();
     ILookup<string,Mesh> variants=null;
     ILookup<string,Material> coatings=null;
+    var animFile=Path.Combine(run.Folder,"animation.json");
+    var tracks=File.Exists(animFile)?JsonConvert.DeserializeObject<AnimationSample[]>(File.ReadAllText(animFile)).Where(a=>a.Keys.Count>0).ToDictionary(a=>a.Id):new Dictionary<int,AnimationSample>();
     var needed=new HashSet<string>(refs.SelectMany(b=>b.Surfaces).Select(i=>i.Mesh));
     foreach(var group in refs.GroupBy(b=>b.Flight)){
      var definition=LookupUnit(group.First().Key);
@@ -137,7 +143,7 @@ namespace NuclearCrashLab {
        .Where(r=>r.GetComponent<MeshFilter>()?.sharedMesh).ToLookup(r=>r.GetComponent<MeshFilter>().sharedMesh.name);
      foreach(var part in group){
       var node=new GameObject(part.Name).transform;node.SetParent(ghostRoot.transform,false);
-      ghosts.Add(new Ghost{Root=node,Plane=part.Flight});
+      ghosts.Add(new Ghost{Root=node,Plane=part.Flight,PartId=part.PartId,Seat=part.Seat});
       foreach(var item in part.Surfaces){
        var matches=meshes[item.Mesh];var src=matches.FirstOrDefault(r=>r.name==item.Name)??matches.FirstOrDefault();
        Mesh mesh;
@@ -163,7 +169,13 @@ namespace NuclearCrashLab {
        obj.transform.localRotation=new Quaternion(v[3],v[4],v[5],v[6]);
        obj.transform.localScale=new Vector3(v[7],v[8],v[9]);
        obj.AddComponent<MeshFilter>().sharedMesh=mesh;
-       obj.AddComponent<MeshRenderer>().sharedMaterials=materials;worldMeshes++;
+       if(item.Materials!=null&&item.Materials.Length==materials.Length&&materials.Where((m,i)=>m&&m.name.Replace(" (Instance)","")!=item.Materials[i]).Any()){
+        if(coatings==null)coatings=Resources.FindObjectsOfTypeAll<Material>().Where(m=>m).ToLookup(m=>m.name.Replace(" (Instance)",""));
+        materials=item.Materials.Select((key,i)=>coatings[key].FirstOrDefault()??materials[i]).ToArray();
+       }
+       var ghostSurface=obj.AddComponent<MeshRenderer>();ghostSurface.sharedMaterials=materials;
+       if(item.Track>0&&tracks.TryGetValue(item.Track,out var anim)){anim.Node=obj.transform;anim.Renderer=ghostSurface;animate.Add(anim);}
+       worldMeshes++;
       }
      }
     }
@@ -179,11 +191,15 @@ namespace NuclearCrashLab {
      foreach(var renderer in part.GetComponentsInChildren<Renderer>(true))if(renderer&&!renderer.forceRenderingOff){
       renderer.forceRenderingOff=true;hiddenInReplay.Add(renderer);
      }
+    if(flights.Count==0)foreach(var part in owned)if(part)
+     foreach(var renderer in part.GetComponentsInChildren<Renderer>(true))if(renderer&&!renderer.forceRenderingOff){
+      renderer.forceRenderingOff=true;hiddenInReplay.Add(renderer);
+     }
     foreach(var r in Object.FindObjectsOfType<ParticleSystemRenderer>())if(r&&!r.forceRenderingOff){
      r.forceRenderingOff=true;hiddenInReplay.Add(r);
     }
-    worldIndex=-1;worldPlane=0;
-    WorldSeek(Mathf.Max(0,run.Result.FirstContactTime+.2f));FocusWorld();
+    worldIndex=-1;worldPlane=0;StartDirector();PrepareLens();
+    WorldSeek(0);InitInspection();WorldSeek(Mathf.Max(0,run.Result.FirstContactTime+.2f));FocusWorld();
    }catch{ExitWorld();throw;}
   }
   void WorldSeek(float time){
@@ -191,15 +207,16 @@ namespace NuclearCrashLab {
    int i=Array.BinarySearch(timestamps,worldTime);
    i=i<0?Math.Max(0,~i-1):i;
    var origin=World(Vector3.zero);
-   if(worldIndex==i&&localOrigin==origin)return;
+   if(worldIndex==i&&localOrigin==origin){RefreshLens();return;}
    localOrigin=origin;
    worldIndex=i;motion.BaseStream.Position=i*Stride+4;
    foreach(var g in ghosts){
     int flag=motion.ReadByte();var v=new Vector3(motion.ReadSingle(),motion.ReadSingle(),motion.ReadSingle());
     var q=new Quaternion(motion.ReadSingle(),motion.ReadSingle(),motion.ReadSingle(),motion.ReadSingle());
     g.Root.gameObject.SetActive(flag!=0);g.Detached=flag==2;
-    if(flag!=0)g.Root.SetPositionAndRotation(World(v),q);
+    if(flag!=0){g.Actual=World(v);g.Root.SetPositionAndRotation(g.Actual,q);}
    }
+   PlayAnimations();RefreshLens();PositionGhosts();
   }
   void FocusWorld(){
    var g=ghosts.Where(b=>b.Plane==worldPlane&&b.Root.childCount>0&&b.Root.gameObject.activeSelf)
@@ -210,17 +227,19 @@ namespace NuclearCrashLab {
    camera.transform.LookAt(v);SeedFreeCamera();
   }
   void UpdateWorldCamera(){
+   if(render3D!=null)return;
    if(!worldPlaying&&localOrigin!=World(Vector3.zero))WorldSeek(worldTime);
    if(worldPlaying){
-    WorldSeek(worldTime+Time.unscaledDeltaTime*worldRate);
-    if(worldTime>=timestamps.Last())worldPlaying=false;
+    WorldSeek(worldTime+Time.unscaledDeltaTime*DirectorRate());
+    if(backwards?worldTime<=timestamps.First():worldTime>=timestamps.Last())worldPlaying=false;
    }
-   MoveFreeCamera(!Application.isFocused&&testKeyboard==null);
+   if(!AnimateDirector())MoveFreeCamera(!Application.isFocused&&testKeyboard==null);
+   UpdateOptics();LateEffects();
   }
   void ExitWorld(){
    if(!worldActive)return;
-   worldActive=false;worldPlaying=false;Time.timeScale=worldScale;
-   motion?.Dispose();motion=null;timestamps=null;ghosts.Clear();
+   StopRender();CloseInspection();worldActive=false;worldPlaying=false;Time.timeScale=worldScale;
+   animate.Clear();ghostIds.Clear();pathKeys.Clear();DisposeLens();motion?.Dispose();motion=null;timestamps=null;ghosts.Clear();
    if(ghostRoot){ghostRoot.SetActive(false);Object.Destroy(ghostRoot);}ghostRoot=null;
    foreach(var r in hiddenInReplay)if(r)r.forceRenderingOff=false;
    hiddenInReplay.Clear();
@@ -234,11 +253,12 @@ namespace NuclearCrashLab {
    Floating(new Rect(16,16,642,45));Icon("cube",42,38,Mint,20);
    Caption(new Rect(63,17,123,42),"3D REPLAY",Mint,14,true);
    Caption(new Rect(175,17,477,42),"WASD   Move       Q / E   Height       RMB   Look       Shift   Boost",Ink,13);
-   Floating(panelRect);
+   if(render3D!=null){RenderStatus();return;}
+   DirectorPanel();DrawLens();DrawInspection();Floating(panelRect);
    var back=new Rect(x+14,y+12,119,34);
    if(KeyButton(back,"Edit cuts","left")){ExitWorld();return;}
    if(KeyButton(new Rect(x+153,y+12,44,34),"",worldPlaying?"pause":"play",true)){
-    if(worldTime>=timestamps.Last())WorldSeek(0);
+    if(!backwards&&worldTime>=timestamps.Last())WorldSeek(0);else if(backwards&&worldTime<=timestamps.First())WorldSeek(timestamps.Last());
     worldPlaying=!worldPlaying;
    }
    if(KeyButton(new Rect(x+203,y+12,67,34),worldRate.ToString("0.##")+"×"))worldRate=worldRate==1?.5f:worldRate==.5f?.25f:1;
@@ -246,8 +266,8 @@ namespace NuclearCrashLab {
    GUI.enabled=run.Result.FirstContactTime>=0;
    if(KeyButton(new Rect(x+537,y+12,115,34),"Impact","target"))WorldSeek(run.Result.FirstContactTime);
    GUI.enabled=true;
-   if(KeyButton(new Rect(x+663,y+12,79,34),"P"+(worldPlane+1)+"   ›")){worldPlane=(worldPlane+1)%worldPlanes;FocusWorld();}
-   if(KeyButton(new Rect(x+751,y+12,125,34),"Center","fit"))FocusWorld();
+   if(KeyButton(new Rect(x+663,y+12,79,34),"P"+(worldPlane+1)+"   ›")){worldPlane=(worldPlane+1)%worldPlanes;lensIndex=0;followPiece=rail=largest=false;possibleGaps.Clear();inspectorNote="";PositionGhosts();RefreshLens();FocusWorld();}
+   if(KeyButton(new Rect(x+751,y+12,125,34),"Center","fit")){FocusWorld();FrameStructure();}
    var bar=new Rect(x+16,y+53,w-32,16);
    float first=timestamps.First(),last=timestamps.Last();
    float t=GUI.HorizontalSlider(bar,worldTime,first,last);
@@ -257,7 +277,7 @@ namespace NuclearCrashLab {
     Round(new Rect(Mathf.Lerp(bar.x+6,bar.xMax-6,hit)-1,bar.y-2,2,20),Coral,1);
    }
    string skin=worldExpected==worldMeshes?"Native model":$"{worldExpected-worldMeshes} surfaces unavailable";
-   Caption(new Rect(x+16,y+70,w-32,24),$"{ghosts.Count(g=>g.Detached)} loose parts     /     Recorded motion     /     {skin}     /     Particles hidden",Soft,12,false,Middle);
+   Caption(new Rect(x+16,y+70,w-32,24),$"{ghosts.Count(g=>!g.Seat&&g.Detached)} loose parts     /     Recorded motion     /     {skin}     /     {(visualFX?"Replay effects":"Original view")}",Soft,12,false,Middle);
   }
  }
 }

@@ -13,8 +13,8 @@ namespace NuclearCrashLab {
   readonly Dictionary<string,string> numberText=new Dictionary<string,string>();readonly HashSet<string> invalidNumbers=new HashSet<string>();
   string vehicleFilter="",uiMessage="";
   static readonly string[] surfaceOptions={"Flat","Wall","Ramp","Obstacles","NativeRunway","NativeTerrain","NativeWater"};
-  static readonly string[] cameraOptions={"Auto","Follow","Fixed","Orbit","Free","Cockpit"};
-  static readonly string[] diagnosticsOptions={"None","Health","Colliders","Joints"};
+  static readonly string[] cameraOptions={"Auto","Follow","Fixed","Orbit","Free","Cockpit","Missile"};
+  static readonly string[] diagnosticsOptions={"None","Health","Colliders","Joints","Systems"};
   bool textEntryFocused,clearTextFocusRequested;
   bool PointerOverPanel(){var p=LabMouse!=null?LabMouse.position.ReadValue():new Vector2(Input.mousePosition.x,Input.mousePosition.y);return panelVisible&&OverDeck(new Vector2(p.x,Screen.height-p.y)/UiScale);}
   string TextEntry(string name,string value,string hint=""){
@@ -67,6 +67,7 @@ namespace NuclearCrashLab {
    if(!panelVisible)return;
    if(!labActive){DrawWelcome();return;}
    if(studioOpen){DrawStudio();return;}
+   if(sandboxOpen&&ready){DrawSandbox();return;}
    if(Editing){
     if(state.Phase=="Running"&&flights.Count>0&&!liveExpanded)DrawLive();else DrawEditor();
     return;
@@ -97,8 +98,13 @@ namespace NuclearCrashLab {
     var go=sceneRow;
     if(draft.Scene!=null)go.width-=143;
     if(KeyButton(go,draft.Scene==null?"Open scene editor":"Back to scene editor","map",true))UIAction(OpenEditor);
-    if(draft.Scene!=null&&KeyButton(new Rect(sceneRow.xMax-137,sceneRow.y,137,39),"Single vehicle")){draft.Scene=null;panelTab=0;mapOpen=false;undo=null;}
+    if(draft.Scene!=null&&KeyButton(new Rect(sceneRow.xMax-137,sceneRow.y,137,39),"Single vehicle")){draft.Scene=null;draft.Study="Standard";panelTab=0;mapOpen=false;undo=null;}
     if(panelTab==6)return;
+    var tools=GUILayoutUtility.GetRect(1,34,GUILayout.ExpandWidth(true));
+    GUI.enabled=!busy&&!batchActive&&state.Phase!="Running";
+    if(KeyButton(new Rect(tools.x,tools.y,tools.width*.48f,32),"Sandbox","cube"))UIAction(EnterSandbox);
+    GUI.enabled=true;
+    AgentToggle(new Rect(tools.x+tools.width*.48f+5,tools.y,tools.width*.52f-5,32));
     string[] tabs={"Setup","Missile","Loadout","Camera","Files","Timeline"};
     var row=GUILayoutUtility.GetRect(1,42,GUILayout.ExpandWidth(true));
     float width=row.width/tabs.Length;
@@ -110,6 +116,7 @@ namespace NuclearCrashLab {
     if(draft.Scene!=null&&(panelTab==0||panelTab==2)){
      GUILayout.Label("Edit planes, routes and loadouts in Scene editor. Missiles and diagnostics use the selected pilot or P1.");
     }else if(panelTab==0){
+     DrawPhysicsSettings();DrawFailures();
      Section("AIRCRAFT AND VEHICLES");vehicleFilter=TextEntry("vehicleFilter",vehicleFilter,"Find by name or vehicle code");
      var visible=panelCatalog.Where(e=>string.IsNullOrWhiteSpace(vehicleFilter)||(e.Name+" "+e.Key+" "+e.Code).IndexOf(vehicleFilter,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
      if(visible.Length>0){int previous=Array.FindIndex(visible,e=>e.Key==draft.VehicleKey);int selected=CycleItem("Vehicle",previous,visible.Select(e=>DisplayName(e.Key)).ToArray());if(previous!=selected||previous<0){draft.VehicleKey=visible[selected].Key;draft.Weapons=null;draft.LiveryIndex=-1;}}
@@ -158,14 +165,14 @@ namespace NuclearCrashLab {
      if(state.Recording&&SceneButton("Stop video recording"))SubmitUI("stop-record");
      GUILayout.Label("Camera firing requires a running trial and a position outside the vehicle. One active missile at a time. Cockpit is a seat view; MP4 requires FFmpeg.");
     }else if(panelTab==4){
-     Section("CAPTURE FOLDER");Hint(outputRoot);GUILayout.Label("FFmpeg executable");string value=TextEntry("ffmpeg",encoderSetting.Value,"Path to ffmpeg.exe");if(value!=encoderSetting.Value)encoderSetting.Value=value;
+     DrawExchange();Section("CAPTURE FOLDER");Hint(outputRoot);GUILayout.Label("FFmpeg executable");string value=TextEntry("ffmpeg",encoderSetting.Value,"Path to ffmpeg.exe");if(value!=encoderSetting.Value)encoderSetting.Value=value;
      Section("PRESETS");presetName=TextEntry("presetName",presetName,"Preset name");
      Hint(Path.Combine(outputRoot,"Presets"));
      GUILayout.BeginHorizontal();if(SceneButton("Save preset"))UIAction(()=>{if(invalidNumbers.Count>0)throw new FormatException("Finish entering valid numbers before saving");SavePreset(presetName,draft);});
      if(SceneButton("Load preset"))UIAction(()=>LoadPreset(presetName));GUILayout.EndHorizontal();
      if(!string.IsNullOrEmpty(presetMessage))GUILayout.Label(presetMessage);
      GUI.enabled=!draft.ManualFinish&&!busy&&!batchActive;
-     Section("REPEATABILITY");if(SceneButton("Run preset twice"))UIAction(()=>{if(invalidNumbers.Count>0)throw new FormatException("Finish entering valid numbers before running a batch");Handle(new Command{Id=Guid.NewGuid().ToString(),Action="batch",Trials=new[]{draft.Copy(),draft.Copy()}});});
+     DrawSeries();Section("REPEATABILITY");if(SceneButton("Run preset twice"))UIAction(()=>{if(invalidNumbers.Count>0)throw new FormatException("Finish entering valid numbers before running a batch");Handle(new Command{Id=Guid.NewGuid().ToString(),Action="batch",Trials=new[]{draft.Copy(),draft.Copy()}});});
      GUI.enabled=true;
      if(batchActive&&SceneButton("Cancel batch"))SubmitUI("cancel-batch");
      GUILayout.Label("Each run saves its scenario, native damage timeline, contacts, missile tracking and wall-clock frame times. Repeating conditions does not guarantee identical physics results.");

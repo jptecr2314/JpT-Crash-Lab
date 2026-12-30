@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.5
+
+- Build Sandbox layouts with aircraft, ground vehicles and static obstacles. Pause, change simulation speed and restart without losing the previous run.
+- Trigger native engine, landing gear or control failures. Both physics preferences keep the game's original damage and deformation.
+- Run and compare offline tests using the optional local MCP, CLI or JSON adapter. Access is off by default and lasts for one lab session.
+- Inspect detached parts, compare synchronized recordings and review new flight tests and contact reports.
+- Special thanks to [@Rhett73step](https://github.com/Rhett73step) for sharing `CrashTestSim` and `CrashEffects` as references for 0.7.5.
+
 ## 0.7.2
 
 - Centered CRASH LAB below WORKSHOP to match the other main menu buttons.

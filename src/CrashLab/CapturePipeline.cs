@@ -28,12 +28,27 @@ namespace NuclearCrashLab {
    }
    camera.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);Refresh();
   }
+  bool dof;float distance,focal;
+  public void SetOptics(bool enabled,float focus,float mm){
+   dof=enabled;distance=focus;focal=mm;
+   if(camera&&data){if(!enabled&&wasApplied)Refresh();else if(enabled)AdjustLens();}
+  }
+  bool wasApplied;
+  void AdjustLens(){
+   var depth=data.volumeStack?.GetComponent<DepthOfField>();
+   if(!depth)return;
+   if(dof){
+    depth.active=true;depth.mode.Override(DepthOfFieldMode.Bokeh);
+    depth.focusDistance.Override(distance);depth.focalLength.Override(focal);depth.aperture.Override(1.6f);
+    wasApplied=true;
+   }else if(wasApplied){depth.active=true;wasApplied=false;}
+  }
   public void Refresh(){
    camera.UpdateVolumeStack(data);var stack=data.volumeStack;if(stack==null)throw new InvalidOperationException("The laboratory camera volume stack is unavailable");
    var native=exposureField?.GetValue(null)as ColorAdjustments;var colors=stack.GetComponent<ColorAdjustments>();
    if(native!=null){colors.active=native.active;colors.postExposure.Override(native.postExposure.value);exposureSource="native adapted ExposureController";}else exposureSource="native volume stack";
    exposure=colors.postExposure.value;var tone=stack.GetComponent<Tonemapping>();neutral=tone.mode.value==TonemappingMode.None;
-   if(neutral){tone.active=true;tone.mode.Override(TonemappingMode.Neutral);}toneMode=tone.mode.value.ToString();
+   if(neutral){tone.active=true;tone.mode.Override(TonemappingMode.Neutral);}toneMode=tone.mode.value.ToString();AdjustLens();
   }
   public RenderTexture CreateTarget(int width,int height){
    var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear){antiAliasing=1,name="Crash Lab HDR working target"};

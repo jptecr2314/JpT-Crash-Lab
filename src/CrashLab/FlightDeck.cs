@@ -262,6 +262,7 @@ namespace NuclearCrashLab {
    if(Underline(new Rect(360,0,112,63),"Replay",false,"replay"))UIAction(OpenStudio);
    GUI.enabled=true;
    if(Underline(new Rect(480,0,114,63),"Lab tools",false,"tools")){panelTab=0;mapOpen=false;panelScroll=Vector2.zero;}
+   if(UiW>=1110&&state.Phase!="Armed"&&!busy&&state.Phase!="Running"&&!batchActive&&KeyButton(new Rect(604,14,110,35),"Sandbox","cube"))UIAction(EnterSandbox);
    if(KeyButton(new Rect(UiW-47,14,35,35),"","minus",false,true))panelVisible=false;
    float right=UiW-59;
    bool live=state.Phase=="Running",armed=state.Phase=="Armed";
@@ -392,6 +393,48 @@ namespace NuclearCrashLab {
    choiceFold=false;loadoutFold=cueFold=filesFold=cmd.Z==1;
   }
   void ReviewDeck(Command cmd){
+   if(cmd.Index>=60){ExtendedReview(cmd);return;}
+   if(cmd.Index==50){reportTab=(int)cmd.X;findings=true;findingsScroll=Vector2.zero;}
+   if(cmd.Index==51){lensMode=(int)cmd.X;showLinks=true;RefreshLens();}
+   if(cmd.Index==52){
+    WorldSeek(.1f);EditPath(false);WorldSeek(timestamps.Last());camera.transform.position+=Vector3.right*20;EditPath(false);
+    rail=true;WorldSeek(timestamps.Last()/2);AnimateDirector();
+    var eye=camera.transform.position;
+    var n=run.Audit.Nodes.FirstOrDefault(x=>x.Detach>=0&&x.Plane==0&&ghostIds.ContainsKey(x.Id));
+    if(n!=null){InspectAt(n,n.Detach+.05f);LockPiece();WorldSeek(n.Detach+.1f);AnimateDirector();}
+    ramp=backwards=true;
+    Atomic(Path.Combine(root,"director-test.json"),new{followPiece,keys=pathKeys.Count,animated=animate.Count,rate=DirectorRate(),eye=XYZ(eye),track=CurrentGhost()?.PartId,colors=tints.Select(t=>t.Last).Distinct().ToArray()});
+    followPiece=rail=ramp=backwards=false;
+   }
+   if(cmd.Index==53){exportChart=true;ExportFilm();exportChart=false;}
+   if(cmd.Index==54){
+    var a=new Scenario{VehicleKey="SmallFighter1",PhysicsPreference=cmd.Y>0?"New":"Base"};
+    ApplyTemplate(a,templates[(int)cmd.X]);SetProfile(a,profiles[(int)cmd.Y]);a.Duration=cmd.Z;
+    Atomic(Path.Combine(root,"template.json"),a);
+   }
+   if(cmd.Index==55){
+    runs=cmd.X==25?25:cmd.X==10?10:5;varySpeed=2;varyHeight=1;varyAngle=1;
+    var trials=Series(draft.Copy());Handle(new Command{Action="batch",Trials=trials});
+   }
+   if(cmd.Index==56)BeginBenchmark(draft);
+   if(cmd.Index==57)Atomic(Path.Combine(root,"bench.json"),new{benchKey,status=benchmark?.IsCompleted==true?benchmark.Result:"testing"});
+   if(cmd.Index==58)Atomic(Path.Combine(root,"listening.json"),new{listen,reading=monitorSource&&monitorSource.isPlaying,offset=monitorSource?monitorSource.time:0,seconds=monitorClip?monitorClip.length:0});
+   if(cmd.Index==59){
+    runs=(int)cmd.X;var plans=Series(draft);Atomic(Path.Combine(root,"plan-"+runs+".json"),plans);
+   }
+   if(cmd.Index==46)StartPair((int)cmd.X);
+   if(cmd.Index==47)pairPlaying=true;
+   if(cmd.Index==48)EndPair();
+   if(cmd.Index==42){SwitchEdit(cmd.X>0);ReportStudio();}
+   if(cmd.Index==43){findings=cmd.X>0;playing=false;ReportStudio();}
+   if(cmd.Index==44){
+    showLinks=visualFX=cmd.X>0;
+    if(cmd.Y>0)WorldSeek(cmd.Y);RefreshLens();
+    Atomic(Path.Combine(root,"lens.json"),new{worldTime,showLinks,visualFX,renderedFx,vertices=fxMesh?fxMesh.vertexCount:0,colors=lensCounts,
+      meshes=tints.Count,tinted=tints.Count(t=>t.Last>=0),bodies=ghostRoot.GetComponentsInChildren<Rigidbody>(true).Length,
+      colliders=ghostRoot.GetComponentsInChildren<Collider>(true).Length,shader=colors3d[0]?colors3d[0].shader.name:""});
+   }
+   if(cmd.Index==45){compare=true;findings=false;SetAlignment((int)cmd.X);ReportStudio();}
    if(cmd.Index==31){JumpView(false);AimPlane(1);AddPlaced();}
    if(cmd.Index==32){SelectLive((int)cmd.X,(int)cmd.Y,"Cockpit");LiveRate(cmd.Z);}
    if(cmd.Index==33)EnterWorld();
